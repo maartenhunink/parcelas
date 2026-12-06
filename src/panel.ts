@@ -3,7 +3,9 @@
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import type { Feature, Polygon } from 'geojson';
 import { getAreas, type OfflineArea } from './db';
+import type { TileSet } from './layers';
 import { checkBaseSaved, downloadArea, estimate, formatBytes, removeArea, storageInfo } from './offline';
+import { isOpen, onSheet, toggleSheet } from './sheets';
 import type { Bbox } from './tiles';
 
 const MAX_TILES = 30_000; // about 500 MB; beyond this, ask for a smaller area
@@ -13,10 +15,12 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 interface Hooks {
   areasSource: () => GeoJSONSource;
   onAreasChanged: () => void;
+  /** Layers switched on right now; a download saves these too. */
+  extraLayers: () => TileSet[];
 }
 
 export function initOfflinePanel(map: MlMap, hooks: Hooks) {
-  const sheet = $('#sheet');
+  const sheet = $('#offline-sheet');
   const detail = $<HTMLSelectElement>('#detail');
   const nameInput = $<HTMLInputElement>('#area-name');
   const startBtn = $<HTMLButtonElement>('#download');
@@ -42,8 +46,12 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
 
   function refreshEstimate() {
     if (controller) return;
-    const e = estimate(visibleBbox(), Number(detail.value));
-    const total = e.satTiles + e.streetTiles + e.parcelTiles;
+    const extra = hooks.extraLayers();
+    const e = estimate(visibleBbox(), Number(detail.value), extra);
+    const total = e.satTiles + e.streetTiles + e.parcelTiles + e.extraTiles;
+    $('#extra-layers').textContent = extra.length
+      ? `Also saves: ${extra.map((x) => x.name).join(', ')}.`
+      : 'Switch on layers (flood zones, topo map…) before downloading to save them too.';
     const tooBig = total > MAX_TILES;
     const offline = !navigator.onLine;
     $('#estimate').textContent = tooBig
@@ -90,7 +98,8 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
     title.textContent = a.name;
     const meta = document.createElement('small');
     const date = new Date(a.created).toLocaleDateString();
-    meta.textContent = `${formatBytes(a.bytes)} · ${date}${a.complete ? '' : ' · incomplete'}`;
+    const layers = a.extra?.length ? ` · with ${a.extra.map((x) => x.name.toLowerCase()).join(', ')}` : '';
+    meta.textContent = `${formatBytes(a.bytes)} · ${date}${layers}${a.complete ? '' : ' · incomplete'}`;
     text.append(title, meta);
 
     const show = button('Show', () => {
@@ -131,6 +140,7 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
       created: Date.now(),
       bytes: 0,
       complete: false,
+      extra: hooks.extraLayers(),
     };
     controller = new AbortController();
     progressBox.hidden = false;
@@ -166,23 +176,20 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
     }
   }
 
-  function setOpen(open: boolean) {
-    sheet.hidden = !open;
-    document.body.classList.toggle('sheet-open', open);
+  onSheet('offline-sheet', (open) => {
     map.setLayoutProperty('areas-line', 'visibility', open ? 'visible' : 'none');
     if (open) {
       refreshList();
       refreshEstimate();
       checkBaseSaved().then(refreshEstimate, () => {});
     }
-  }
+  });
 
-  $('#offline-btn').addEventListener('click', () => setOpen(sheet.hidden === true));
-  $('#sheet-close').addEventListener('click', () => setOpen(false));
+  $('#offline-btn').addEventListener('click', () => toggleSheet('offline-sheet'));
   startBtn.addEventListener('click', () => start());
   cancelBtn.addEventListener('click', () => controller?.abort());
   detail.addEventListener('change', refreshEstimate);
-  map.on('moveend', () => !sheet.hidden && refreshEstimate());
+  map.on('moveend', () => isOpen('offline-sheet') && refreshEstimate());
   window.addEventListener('online', refreshEstimate);
   window.addEventListener('offline', refreshEstimate);
 }

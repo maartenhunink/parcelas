@@ -17,19 +17,25 @@ export interface OfflineArea {
   created: number;
   bytes: number;
   complete: boolean;
+  /** Extra layers saved with the area (see layers.ts). */
+  extra?: { name: string; template: string; maxZoom: number; avgBytes: number }[];
 }
 
-type StoreName = 'parcels' | 'areas';
+type StoreName = 'parcels' | 'areas' | 'info';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('parcelas', 1);
-    req.onupgradeneeded = () => {
+    const req = indexedDB.open('parcelas', 2);
+    req.onupgradeneeded = (e) => {
       const db = req.result;
-      db.createObjectStore('parcels');
-      db.createObjectStore('areas', { keyPath: 'id' });
+      if (e.oldVersion < 1) {
+        db.createObjectStore('parcels');
+        db.createObjectStore('areas', { keyPath: 'id' });
+      }
+      // v2: plot details (Catastro, SIGPAC, flood, fire), keyed by cadastral reference.
+      if (e.oldVersion < 2) db.createObjectStore('info');
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -52,6 +58,9 @@ export const getParcelTile = (key: string) => run<ParcelTile | undefined>('parce
 export const putParcelTile = (key: string, tile: ParcelTile) => run<void>('parcels', 'readwrite', (s) => s.put(tile, key));
 export const hasParcelTile = async (key: string) => (await run<number>('parcels', 'readonly', (s) => s.count(key))) > 0;
 export const deleteParcelTile = (key: string) => run<void>('parcels', 'readwrite', (s) => s.delete(key));
+
+export const getInfo = <T>(ref: string) => run<T | undefined>('info', 'readonly', (s) => s.get(ref));
+export const putInfo = <T>(ref: string, info: T) => run<void>('info', 'readwrite', (s) => s.put(info, ref));
 
 export const getAreas = () => run<OfflineArea[]>('areas', 'readonly', (s) => s.getAll());
 export const putArea = (area: OfflineArea) => run<void>('areas', 'readwrite', (s) => s.put(area));

@@ -51,8 +51,26 @@ export function* tilesIn(bbox: Bbox, z: number): Generator<Tile> {
 
 export const tileKey = (t: Tile) => `${t.z}/${t.x}/${t.y}`;
 
+// Same arithmetic and formatting as MapLibre's {bbox-epsg-3857}, so a tile
+// saved for offline use has exactly the address MapLibre asks for later.
+const EARTH_R = 6378137;
+const EXTENT = 2 * Math.PI * EARTH_R;
+const ORIGIN_X = -Math.PI * EARTH_R;
+const ORIGIN_Y = Math.PI * EARTH_R;
+export function bbox3857({ z, x, y }: Tile): string {
+  const n = 2 ** z;
+  const a = EXTENT / n;
+  const c = ORIGIN_Y - EXTENT;
+  const l = n - y - 1;
+  return `${ORIGIN_X + x * a},${c + l * a},${ORIGIN_X + (x + 1) * a},${c + (l + 1) * a}`;
+}
+
 export function fillTemplate(template: string, t: Tile): string {
-  return template.replace('{z}', String(t.z)).replace('{x}', String(t.x)).replace('{y}', String(t.y));
+  return template
+    .replace('{z}', String(t.z))
+    .replace('{x}', String(t.x))
+    .replace('{y}', String(t.y))
+    .replace('{bbox-epsg-3857}', () => bbox3857(t));
 }
 
 export function bboxContains(outer: Bbox, inner: Bbox): boolean {

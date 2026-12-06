@@ -22,8 +22,11 @@ import {
   PNOA_MAX_ZOOM,
   PNOA_TILE_URL,
 } from './config';
-import { ParcelLayer } from './parcels';
+import { loadInfo, renderInfo, type LonLat, type PlotInfo } from './info';
+import { activeTileSets, addLayers, applyLayers, DEFAULT_LAYERS, initLayersPanel, type Base, type LayerState } from './layers';
 import { initOfflinePanel } from './panel';
+import { ParcelLayer } from './parcels';
+import { isOpen, onSheet, openSheet, toggleSheet } from './sheets';
 
 setWorkerUrl(workerUrl);
 
@@ -47,6 +50,9 @@ function save(key: string, value: unknown) {
   }
 }
 
+const fmtArea = (m2: number) =>
+  m2 >= 10_000 ? `${(m2 / 10_000).toLocaleString('en-GB', { maximumFractionDigits: 2 })} ha` : `${Math.round(m2).toLocaleString('en-GB')} m²`;
+
 // ---------- map style ----------
 
 const FALLBACK_STYLE: StyleSpecification = {
@@ -68,9 +74,14 @@ async function loadBaseStyle(): Promise<StyleSpecification> {
 
 // ---------- state ----------
 
-type Base = 'street' | 'sat';
-let base: Base = load<Base>('base', 'street');
-const selected = new Set<string>(load<string[]>('selected', []));
+// Before layers existed, only the base map choice was stored, under "base".
+let layers: LayerState = { ...DEFAULT_LAYERS, base: load<Base>('base', 'street'), ...load<Partial<LayerState>>('layers', {}) };
+// Selected plots and their areas, for the total in the bottom bar.
+const selected = new Map<string, number>(
+  Object.entries(load<Record<string, number>>('selectedAreas', {})).length
+    ? Object.entries(load<Record<string, number>>('selectedAreas', {}))
+    : load<string[]>('selected', []).map((r) => [r, 0]),
+);
 const view = load<{ center: [number, number]; zoom: number }>('view', { center: [-3.7, 40.2], zoom: 5.5 });
 
 // ---------- start ----------
@@ -111,27 +122,28 @@ map.on('moveend', () => {
 });
 
 const SEL_COLOR = '#ff7a00';
+const LINE_COLORS: Record<Base, string> = { street: '#b3261e', sat: '#ffe14d', topo: '#c2185b' };
 
 function selectedExpr(): ExpressionSpecification {
-  return ['in', ['get', 'ref'], ['literal', [...selected]]];
+  return ['in', ['get', 'ref'], ['literal', [...selected.keys()]]];
 }
 
-function applyStyle() {
-  map.setLayoutProperty('pnoa', 'visibility', base === 'sat' ? 'visible' : 'none');
-  map.setPaintProperty('parcels-line', 'line-color', base === 'sat' ? '#ffe14d' : '#b3261e');
-  map.setPaintProperty('catastro-wms', 'raster-opacity', base === 'sat' ? 0.9 : 0.7);
-  document.querySelectorAll<HTMLButtonElement>('#basemap button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.base === base);
-  });
+function setLayers(next: LayerState) {
+  layers = next;
+  save('layers', layers);
+  applyLayers(map, layers);
+  map.setPaintProperty('parcels-line', 'line-color', LINE_COLORS[layers.base]);
+  map.setPaintProperty('catastro-wms', 'raster-opacity', layers.base === 'street' ? 0.7 : 0.9);
 }
 
 function applySelection() {
   map.setPaintProperty('parcels-fill', 'fill-color', ['case', selectedExpr(), SEL_COLOR, '#000000']);
   map.setPaintProperty('parcels-fill', 'fill-opacity', ['case', selectedExpr(), 0.55, 0.01]);
   map.setFilter('parcels-selected', selectedExpr());
-  $('#count').textContent = selected.size ? `${selected.size} selected` : '';
+  const total = [...selected.values()].reduce((a, b) => a + b, 0);
+  $('#count').textContent = selected.size ? `${selected.size} selected${total ? ` · ${fmtArea(total)}` : ''}` : '';
   $('#clear').hidden = selected.size === 0;
-  save('selected', [...selected]);
+  save('selectedAreas', Object.fromEntries(selected));
 }
 
 map.on('load', () => {
@@ -143,6 +155,10 @@ map.on('load', () => {
     attribution: ATTRIBUTION_PNOA,
   });
   map.addLayer({ id: 'pnoa', type: 'raster', source: 'pnoa', layout: { visibility: 'none' } });
+
+  // Topo base and the overlays from the Layers panel sit between the base
+  // maps and the plot layers.
+  addLayers(map);
 
   map.addSource('catastro-wms', {
     type: 'raster',
@@ -192,17 +208,17 @@ map.on('load', () => {
     id: 'parcels-label',
     type: 'symbol',
     source: 'parcels',
-    minzoom: 18,
+    minzoom: PARCEL_MIN_ZOOM,
     layout: {
       'text-field': ['get', 'label'],
-      'text-size': 11,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10, 18, 12],
       'text-font': ['Noto Sans Regular'],
       'text-allow-overlap': false,
     },
     paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.2 },
   });
 
-  // Outlines of downloaded offline areas, shown while the panel is open.
+  // Outlines of downloaded offline areas, shown while the Offline panel is open.
   map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({
     id: 'areas-line',
@@ -212,7 +228,7 @@ map.on('load', () => {
     paint: { 'line-color': '#1a73e8', 'line-width': 2, 'line-dasharray': [2, 1.5] },
   });
 
-  applyStyle();
+  setLayers(layers);
   applySelection();
   // Start with the credits folded behind the (i) button; they take half the screen width otherwise.
   document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
@@ -220,41 +236,90 @@ map.on('load', () => {
   const parcels = new ParcelLayer(map, 'parcels', updateStatus);
   parcels.update();
 
+  initLayersPanel(() => layers, setLayers);
   initOfflinePanel(map, {
     areasSource: () => map.getSource('areas') as GeoJSONSource,
     onAreasChanged: () => parcels.reset(),
+    extraLayers: () => activeTileSets(layers),
   });
 });
 
-// ---------- interaction ----------
+// ---------- plots: tap to select, details panel ----------
+
+interface Tapped { ref: string; area: number; point: LonLat }
+let tapped: Tapped | null = null;
+let infoRun = 0;
+
+function toggleSelected(t: Tapped) {
+  if (selected.has(t.ref)) selected.delete(t.ref);
+  else selected.set(t.ref, t.area);
+  applySelection();
+}
+
+function showInfo(t: Tapped, refresh = false) {
+  const run = ++infoRun;
+  const body = $('#info-body');
+  const selBtn = $<HTMLButtonElement>('#info-select');
+  selBtn.textContent = selected.has(t.ref) ? 'Unselect' : 'Select';
+  const draw = (info: PlotInfo) => run === infoRun && renderInfo(body, info, t.area, selected.has(t.ref));
+  // Clear the previous plot at once; the saved copy and network results follow.
+  draw({ ref: t.ref, point: t.point });
+  loadInfo(t.ref, t.point, draw, refresh).catch((err) => console.warn('plot details failed', err));
+}
 
 map.on('click', 'parcels-fill', (e) => {
   const f = e.features?.[0];
   if (!f) return;
   const { ref, area } = f.properties as { ref: string; area: number };
-  if (selected.has(ref)) selected.delete(ref);
-  else selected.add(ref);
-  applySelection();
-  const ha = area >= 10_000 ? ` (${(area / 10_000).toFixed(2)} ha)` : '';
-  $('#info').textContent = `${ref} · ${area.toLocaleString('es-ES')} m²${ha}`;
+  tapped = { ref, area, point: [e.lngLat.lng, e.lngLat.lat] };
+  if (isOpen('info-sheet')) {
+    // With details open, a tap shows another plot instead of selecting it.
+    showInfo(tapped);
+    return;
+  }
+  toggleSelected(tapped);
+  $('#info-text').textContent = `${ref} · ${fmtArea(area)}`;
+  $('#info-more').hidden = false;
 });
 map.on('mouseenter', 'parcels-fill', () => (map.getCanvas().style.cursor = 'pointer'));
 map.on('mouseleave', 'parcels-fill', () => (map.getCanvas().style.cursor = ''));
+
+/** Moves the map so a point sits in the middle of the part above the open panel. */
+function keepInView(point: LonLat, sheetId: string) {
+  const sheet = document.getElementById(sheetId)!.getBoundingClientRect();
+  const canvas = map.getCanvas().getBoundingClientRect();
+  const visibleMiddle = (sheet.top - canvas.top) / 2;
+  const px = map.project(point);
+  if (px.y > visibleMiddle * 0.4 && px.y < sheet.top - canvas.top - 40) return; // already in view
+  map.easeTo({ center: point, offset: [0, visibleMiddle - canvas.height / 2], duration: 400 });
+}
+
+$('#info').addEventListener('click', () => {
+  if (!tapped) return;
+  openSheet('info-sheet');
+  showInfo(tapped);
+  keepInView(tapped.point, 'info-sheet');
+});
+$('#info-select').addEventListener('click', () => {
+  if (!tapped) return;
+  toggleSelected(tapped);
+  showInfo(tapped);
+});
+$('#info-refresh').addEventListener('click', () => tapped && showInfo(tapped, true));
+onSheet('info-sheet', (open) => {
+  if (!open) infoRun++;
+});
 
 $('#clear').addEventListener('click', () => {
   if (!confirm(`Clear all ${selected.size} selected plots?`)) return;
   selected.clear();
   applySelection();
-  $('#info').textContent = 'Tap a plot to select it';
 });
 
 document.querySelectorAll<HTMLButtonElement>('#basemap button').forEach((b) =>
-  b.addEventListener('click', () => {
-    base = b.dataset.base as Base;
-    save('base', base);
-    applyStyle();
-  }),
+  b.addEventListener('click', () => setLayers({ ...layers, base: b.dataset.base as Base })),
 );
+$('#layers-btn').addEventListener('click', () => toggleSheet('layers-sheet'));
 
 // ---------- status chip ----------
 
@@ -277,11 +342,10 @@ window.addEventListener('online', () => updateStatus());
 window.addEventListener('offline', () => updateStatus());
 
 geolocate.on('error', (e) => {
-  const msg =
+  $('#info-text').textContent =
     e.code === 1
       ? 'Location is blocked. Allow it for this app in your phone settings.'
       : 'Could not get your location yet. Try again outside.';
-  $('#info').textContent = msg;
 });
 
 // ---------- service worker ----------

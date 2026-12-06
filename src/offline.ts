@@ -6,7 +6,9 @@
 // into IndexedDB, shared by all areas.
 
 import { OFM_STYLE_URL, OFM_TILEJSON_URL, PARCEL_TILE_ZOOM, PNOA_TILE_URL } from './config';
-import { deleteArea, deleteParcelTile, getAreas, hasParcelTile, putArea, type OfflineArea } from './db';
+import { deleteArea, deleteParcelTile, getAreas, getParcelTile, hasParcelTile, putArea, type OfflineArea, type ParcelFeature } from './db';
+import { prefetchInfo } from './info';
+import type { TileSet } from './layers';
 import { fetchParcelTile } from './parcels';
 import { bboxIntersects, countTiles, fillTemplate, tileBbox, tileKey, tilesIn, type Bbox } from './tiles';
 
@@ -15,6 +17,9 @@ const STREET_MAX_ZOOM = 14; // vector tiles stop here; the map overzooms them
 const FONTS = ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic'];
 const GLYPH_RANGES = ['0-255', '256-511', '8192-8447'];
 const CONCURRENCY = 6;
+// Plot details come from two small government services, one request each per plot.
+const INFO_CONCURRENCY = 4;
+const MAX_INFO_PLOTS = 2500;
 
 // Street tiles up to this zoom cover most of Spain each, so every area needs
 // the same ones. They go in the shared "base" cache, stored once.
@@ -40,24 +45,37 @@ export interface Estimate {
   satTiles: number;
   streetTiles: number;
   parcelTiles: number;
+  extraTiles: number;
   bytes: number;
 }
 
-export function estimate(bbox: Bbox, maxZoom: number): Estimate {
+const extraZooms = (set: TileSet, maxZoom: number) => Math.min(set.maxZoom, maxZoom);
+
+export function estimate(bbox: Bbox, maxZoom: number, extra: TileSet[] = []): Estimate {
   let satTiles = 0;
   for (let z = SAT_MIN_ZOOM; z <= maxZoom; z++) satTiles += countTiles(bbox, z);
   let streetTiles = 0;
   for (let z = SHARED_STREET_MAX_ZOOM + 1; z <= STREET_MAX_ZOOM; z++) streetTiles += countTiles(bbox, z);
   const parcelTiles = countTiles(bbox, PARCEL_TILE_ZOOM);
-  const bytes = (baseSaved ? 0 : BASE_BYTES) + satTiles * AVG_SAT_TILE + streetTiles * AVG_STREET_TILE + parcelTiles * AVG_PARCEL_TILE;
-  return { satTiles, streetTiles, parcelTiles, bytes };
+  let extraTiles = 0;
+  let extraBytes = 0;
+  for (const set of extra) {
+    for (let z = SAT_MIN_ZOOM; z <= extraZooms(set, maxZoom); z++) {
+      const n = countTiles(bbox, z);
+      extraTiles += n;
+      extraBytes += n * set.avgBytes;
+    }
+  }
+  const bytes =
+    (baseSaved ? 0 : BASE_BYTES) + satTiles * AVG_SAT_TILE + streetTiles * AVG_STREET_TILE + parcelTiles * AVG_PARCEL_TILE + extraBytes;
+  return { satTiles, streetTiles, parcelTiles, extraTiles, bytes };
 }
 
 export interface Progress { done: number; total: number; bytes: number; failed: number }
 
 interface Job { key: string; url: string; cache: string }
 
-async function runPool<T>(items: T[], worker: (item: T) => Promise<void>, signal: AbortSignal) {
+async function runPool<T>(items: T[], worker: (item: T) => Promise<void>, signal: AbortSignal, size = CONCURRENCY) {
   let i = 0;
   const next = async (): Promise<void> => {
     while (i < items.length) {
@@ -65,7 +83,7 @@ async function runPool<T>(items: T[], worker: (item: T) => Promise<void>, signal
       await worker(items[i++]);
     }
   };
-  await Promise.all(Array.from({ length: CONCURRENCY }, next));
+  await Promise.all(Array.from({ length: size }, next));
 }
 
 async function fetchWithRetry(url: string, signal: AbortSignal, tries = 3): Promise<Response> {
@@ -133,6 +151,15 @@ export async function downloadArea(
       jobs.push({ key: ofmCacheKey(t.z, t.x, t.y), url: fillTemplate(streetTemplate, t), cache });
     }
   }
+  // Layers that were switched on when the download started.
+  for (const set of area.extra ?? []) {
+    for (let z = SAT_MIN_ZOOM; z <= extraZooms(set, area.maxZoom); z++) {
+      for (const t of tilesIn(area.bbox, z)) {
+        const url = fillTemplate(set.template, t);
+        jobs.push({ key: url, url, cache: cacheName });
+      }
+    }
+  }
   const parcelTiles = [...tilesIn(area.bbox, PARCEL_TILE_ZOOM)];
 
   const progress: Progress = { done: 0, total: jobs.length + parcelTiles.length, bytes: 0, failed: 0 };
@@ -167,6 +194,27 @@ export async function downloadArea(
       }
     },
     signal,
+  );
+
+  // Plot details (Catastro buildings and crops, SIGPAC land use) for every plot in the area.
+  const plots = new Map<string, ParcelFeature>();
+  for (const t of parcelTiles) {
+    for (const f of (await getParcelTile(tileKey(t)))?.features ?? []) plots.set(f.properties.ref, f);
+  }
+  const plotList = [...plots.values()].slice(0, MAX_INFO_PLOTS);
+  progress.total += plotList.length;
+  await runPool(
+    plotList,
+    async (f) => {
+      try {
+        tick(await prefetchInfo(f, signal));
+      } catch (err) {
+        if (signal.aborted) throw err;
+        tick(0, true);
+      }
+    },
+    signal,
+    INFO_CONCURRENCY,
   );
 
   await runPool(

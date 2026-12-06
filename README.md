@@ -1,6 +1,6 @@
 # Parcelas
 
-A web app for phones that shows Spanish Catastro plots on a street map or on satellite photos. Tap plots to colour them, see where you are with GPS, and save areas for use without signal. You install it from the browser, with no app store.
+A web app for phones that shows Spanish Catastro plots on a street map, satellite photos or the IGN topographic map. Tap plots to colour them, see each plot's buildings, land use, flood and fire history, see where you are with GPS, and save areas for use without signal. You install it from the browser, with no app store.
 
 ## Data sources
 
@@ -10,6 +10,14 @@ A web app for phones that shows Spanish Catastro plots on a street map or on sat
 | Plot outlines at zoom 13–15 | Catastro WMS | Online only |
 | Street map | OpenFreeMap vector tiles (OpenStreetMap data) | |
 | Satellite | IGN PNOA orthophotos, CC BY 4.0 | |
+| Historic photos | IGN `wms/pnoa-historico` | 1956–57, 1973–86, 1981–86 and every year 2004–2024 |
+| Topographic map | IGN `wmts/mapa-raster` (MTN) | Tracks, springs, wells, ruins |
+| Flood zones | IDEE `wms-inspire/riesgos-naturales/inundaciones` (SNCZI) | 10, 100 and 500-year floods. Point queries return the water depth; no data comes back as 3.4E38, 999 or a negative number |
+| Contour lines | IDEE `wms-inspire/mdt` | |
+| Land cover | IDEE `wms-inspire/ocupacion-suelo` (SIOSE) | |
+| Burnt areas | EU EFFIS `modis.ba.poly.<year>` | 2016 onwards, fires of about 30 ha and up |
+| Buildings, crops | Catastro `Consulta_DNPRC` | Per cadastral reference |
+| Land use, irrigation, slope | SIGPAC `servicioconsultassigpac/query/recinfoparc` | Rural references map directly: SIGPAC uses Catastro's municipality codes. Town plots fall back to `recinfobypoint` |
 
 All of these allow requests straight from the browser, so there's no server of our own.
 
@@ -17,6 +25,8 @@ All of these allow requests straight from the browser, so there's no server of o
 
 - **The app itself.** The service worker (`src/sw.js`) keeps a copy of the app, so it opens without signal.
 - **Plots.** Every plot tile you've looked at, or downloaded, stays in IndexedDB.
+- **Plot details.** Catastro and SIGPAC details are kept per plot in IndexedDB, both for plots you've opened and for every plot in a downloaded area (up to 2,500 per area). Flood and fire checks are point queries and need signal; their map layers work offline if they were on during the download.
+- **Layers.** A download also saves the layers that are switched on at the time: topo map, historic photos, flood zones, contour lines, land cover, burnt areas.
 - **Offline areas.** The Offline button saves the part of the map above the panel: plot shapes, satellite tiles up to the chosen zoom, and street tiles up to zoom 14. Each area gets its own cache (`area-<id>`), so deleting one frees its space. Fonts, map symbols and low-zoom street tiles (about 6 MB) are saved once and shared.
 - **Selection.** The selected plots are saved on the phone and survive closing the app.
 - **GPS** works without signal.
@@ -45,7 +55,10 @@ The first time you tap the GPS button, the phone asks for location permission.
 
 ## Files
 
-- `src/main.ts` sets up the map, layers, tapping, GPS and the status chip.
+- `src/main.ts` sets up the map, tapping, the details panel, GPS and the status chip.
+- `src/layers.ts` has the base maps, historic photos and overlays, and the Layers panel.
+- `src/info.ts` fetches and shows plot details (Catastro, SIGPAC, flood, fire), and saves them.
+- `src/sheets.ts` opens and closes the bottom panels.
 - `src/parcels.ts` fetches plots from the WFS, parses the GML and keeps the plot layer in step with the view.
 - `src/offline.ts` downloads and deletes offline areas, and makes the size estimate.
 - `src/panel.ts` is the Offline panel UI.

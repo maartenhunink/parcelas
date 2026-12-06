@@ -60,11 +60,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.host === 'www.ign.es' || (url.host === 'ovc.catastro.meh.es' && url.pathname.includes('ServidorWMS'))) {
+  // Point queries ("what's here?") for plot details: the app stores the answers itself.
+  if (/request=getfeatureinfo/i.test(url.search)) return;
+
+  const MAP_IMAGE_HOSTS = ['www.ign.es', 'servicios.idee.es', 'maps.effis.emergency.copernicus.eu'];
+  if (MAP_IMAGE_HOSTS.includes(url.host) || (url.host === 'ovc.catastro.meh.es' && url.pathname.includes('ServidorWMS'))) {
     event.respondWith(cacheFirst(req, req, RUNTIME));
   }
-  // Everything else (the plot WFS) goes straight to the network; the app
-  // stores plot shapes in IndexedDB itself.
+  // Everything else (the plot WFS, Catastro and SIGPAC lookups) goes straight
+  // to the network; the app stores those results in IndexedDB itself.
 });
 
 async function cacheFirst(req, key, cacheName) {

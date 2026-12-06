@@ -28,3 +28,40 @@ export const ATTRIBUTION_CATASTRO =
   '<a href="https://www.sedecatastro.gob.es/" target="_blank">© Dirección General del Catastro</a>';
 export const ATTRIBUTION_PNOA =
   '<a href="https://pnoa.ign.es/" target="_blank">PNOA © IGN</a>';
+
+// ---------- extra layers (see layers.ts) ----------
+
+const WMS_TILE =
+  'SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256';
+
+// IGN topographic map (MTN): tracks, springs, wells, ruins, place names.
+export const TOPO_TILE_URL =
+  'https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible' +
+  '&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}';
+export const ATTRIBUTION_IGN = '<a href="https://www.ign.es/" target="_blank">© IGN</a>';
+
+// IGN historic aerial photos. Layer names from the service's capabilities.
+export const HISTORIC_PHOTO_URL = `https://www.ign.es/wms/pnoa-historico?${WMS_TILE}&FORMAT=image/jpeg&LAYERS=`;
+
+export const FLOOD_WMS = 'https://servicios.idee.es/wms-inspire/riesgos-naturales/inundaciones';
+export const FLOOD_TILE_URL = `${FLOOD_WMS}?${WMS_TILE}&FORMAT=image/png&TRANSPARENT=TRUE&LAYERS=`;
+export const ATTRIBUTION_FLOOD = '<a href="https://www.miteco.gob.es/es/agua/temas/gestion-de-los-riesgos-de-inundacion/snczi.html" target="_blank">SNCZI © MITECO</a>';
+
+export const CONTOUR_TILE_URL =
+  `https://servicios.idee.es/wms-inspire/mdt?${WMS_TILE}&FORMAT=image/png&TRANSPARENT=TRUE&LAYERS=EL.ContourLine`;
+export const LANDCOVER_TILE_URL =
+  `https://servicios.idee.es/wms-inspire/ocupacion-suelo?${WMS_TILE}&FORMAT=image/png&TRANSPARENT=TRUE&LAYERS=LC.LandCoverSurfaces`;
+export const ATTRIBUTION_SIOSE = '<a href="https://www.siose.es/" target="_blank">SIOSE © IGN</a>';
+
+// EU burnt areas (EFFIS, MODIS). One layer per year; fires of about 30 ha and up.
+export const FIRE_WMS = 'https://maps.effis.emergency.copernicus.eu/effis';
+export const FIRE_YEARS = Array.from({ length: 10 }, (_, i) => 2016 + i);
+export const FIRE_LAYERS = FIRE_YEARS.map((y) => `modis.ba.poly.${y}`).join(',');
+export const FIRE_TILE_URL = `${FIRE_WMS}?${WMS_TILE}&FORMAT=image/png&TRANSPARENT=TRUE&LAYERS=${FIRE_LAYERS}`;
+export const ATTRIBUTION_EFFIS = '<a href="https://forest-fire.emergency.copernicus.eu/" target="_blank">EFFIS © EU</a>';
+
+// ---------- plot details (see info.ts) ----------
+
+export const CATASTRO_DNPRC_URL =
+  'https://ovc.catastro.meh.es/OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/json/Consulta_DNPRC?RefCat=';
+export const SIGPAC_URL = 'https://sigpac-hubcloud.es/servicioconsultassigpac/query';

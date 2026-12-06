@@ -16,30 +16,63 @@
   <body>
     <div id="map"></div>
 
-    <div class="seg" id="basemap">
-      <button data-base="street" class="on">Map</button>
-      <button data-base="sat">Satellite</button>
+    <div class="top-left">
+      <div class="seg" id="basemap">
+        <button data-base="street" class="on">Map</button>
+        <button data-base="sat">Satellite</button>
+        <button data-base="topo">Topo</button>
+      </div>
+      <button id="layers-btn" class="float">Layers</button>
     </div>
 
     <div id="status" class="chip" hidden></div>
 
     <div class="bar">
       <div class="bar-text">
-        <div id="info">Tap a plot to select it</div>
+        <div id="info"><span id="info-text">Tap a plot to select it</span> <span id="info-more" hidden>· Details ›</span></div>
         <div id="count"></div>
       </div>
       <button id="clear" hidden>Clear</button>
       <button id="offline-btn">Offline</button>
     </div>
 
-    <section id="sheet" hidden>
+    <section id="layers-sheet" class="sheet" hidden>
+      <header>
+        <h2>Layers</h2>
+        <button class="close" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="card">
+        <label>Aerial photo year <select id="layer-photo"></select></label>
+        <p class="muted small">Older photos show what stood there before: a ruin from 1956 can matter for rebuilding.</p>
+        <label>Flood zones <select id="layer-flood"></select></label>
+        <label class="check"><input id="layer-contours" type="checkbox" /> Contour lines</label>
+        <label class="check"><input id="layer-landcover" type="checkbox" /> Land cover (SIOSE)</label>
+        <label class="check"><input id="layer-fires" type="checkbox" /> Burnt areas since 2016</label>
+      </div>
+      <p class="muted small">Topo, at the top, is IGN's topographic map with tracks, springs, wells and ruins. Tap a plot, then "Details", for its buildings, land use, flood and fire checks.</p>
+    </section>
+
+    <section id="info-sheet" class="sheet" hidden>
+      <header>
+        <h2>Plot details</h2>
+        <button class="close" data-close aria-label="Close">✕</button>
+      </header>
+      <div id="info-body"></div>
+      <div class="row">
+        <button id="info-select" class="primary">Select</button>
+        <button id="info-refresh">Refresh</button>
+      </div>
+      <p class="muted small">Tap another plot to see its details.</p>
+    </section>
+
+    <section id="offline-sheet" class="sheet" hidden>
       <header>
         <h2>Offline areas</h2>
-        <button id="sheet-close" aria-label="Close">✕</button>
+        <button class="close" data-close aria-label="Close">✕</button>
       </header>
 
       <div class="card">
-        <p class="muted">Saves the map above this panel to the phone: plots, satellite photos and street map.</p>
+        <p class="muted">Saves the map above this panel to the phone: plots and their details, satellite photos and street map.</p>
         <label>Name <input id="area-name" type="text" placeholder="e.g. Finca norte" autocomplete="off" /></label>
         <label>Satellite detail
           <select id="detail">
@@ -49,6 +82,7 @@
           </select>
         </label>
         <p id="estimate" class="muted"></p>
+        <p id="extra-layers" class="muted small"></p>
         <div id="progress" hidden>
           <progress id="progress-bar" value="0" max="1"></progress>
           <p id="progress-text" class="muted"></p>
