@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Parcelas</title>
+    <meta name="theme-color" content="#1f3b2d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Parcelas" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <div class="seg" id="basemap">
+      <button data-base="street" class="on">Map</button>
+      <button data-base="sat">Satellite</button>
+    </div>
+
+    <div id="status" class="chip" hidden></div>
+
+    <div class="bar">
+      <div class="bar-text">
+        <div id="info">Tap a plot to select it</div>
+        <div id="count"></div>
+      </div>
+      <button id="clear" hidden>Clear</button>
+      <button id="offline-btn">Offline</button>
+    </div>
+
+    <section id="sheet" hidden>
+      <header>
+        <h2>Offline areas</h2>
+        <button id="sheet-close" aria-label="Close">✕</button>
+      </header>
+
+      <div class="card">
+        <p class="muted">Saves the map above this panel to the phone: plots, satellite photos and street map.</p>
+        <label>Name <input id="area-name" type="text" placeholder="e.g. Finca norte" autocomplete="off" /></label>
+        <label>Satellite detail
+          <select id="detail">
+            <option value="17">Normal (zoom 17)</option>
+            <option value="18" selected>Sharp (zoom 18)</option>
+            <option value="19">Sharpest (zoom 19), large</option>
+          </select>
+        </label>
+        <p id="estimate" class="muted"></p>
+        <div id="progress" hidden>
+          <progress id="progress-bar" value="0" max="1"></progress>
+          <p id="progress-text" class="muted"></p>
+        </div>
+        <div class="row">
+          <button id="download" class="primary">Download</button>
+          <button id="cancel" hidden>Cancel</button>
+        </div>
+      </div>
+
+      <h3>Saved on this phone</h3>
+      <div id="areas"></div>
+      <p id="storage" class="muted small"></p>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
