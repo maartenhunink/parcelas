@@ -41,13 +41,29 @@
         <h2>Layers</h2>
         <button class="close" data-close aria-label="Close">✕</button>
       </header>
-      <div class="card">
-        <label>Aerial photo year <select id="layer-photo"></select></label>
-        <p class="muted small">Older photos show what stood there before: a ruin from 1956 can matter for rebuilding.</p>
-        <label>Flood zones <select id="layer-flood"></select></label>
-        <label class="check"><input id="layer-contours" type="checkbox" /> Contour lines</label>
-        <label class="check"><input id="layer-landcover" type="checkbox" /> Land cover (SIOSE)</label>
-        <label class="check"><input id="layer-fires" type="checkbox" /> Burnt areas since 2016</label>
+      <div class="card group">
+        <h3>Plots</h3>
+        <label class="check"><input id="layer-plots" type="checkbox" /> Show plot outlines (Catastro)</label>
+      </div>
+
+      <div class="card group">
+        <h3>Flood risk</h3>
+        <select id="layer-flood" aria-label="Flood risk"></select>
+        <p class="muted small">Blue is land under water in that flood; darker blue is deeper. Only rivers that have been studied are mapped.</p>
+      </div>
+
+      <div class="card group">
+        <h3>Aerial photos</h3>
+        <select id="layer-photo" aria-label="Aerial photo year"></select>
+        <p id="photo-status" class="muted small"></p>
+        <p class="muted small">Older photos show what stood there before: a ruin visible in 1956 can matter for rebuilding. Each region is photographed about every three years, so the list only shows years with photos around the middle of the map.</p>
+      </div>
+
+      <div class="card group">
+        <h3>More</h3>
+        <label class="check"><input id="layer-fires" type="checkbox" /> Burnt areas (fires since 2016)</label>
+        <label class="check"><input id="layer-contours" type="checkbox" /> Contour lines (height)</label>
+        <label class="check"><input id="layer-landcover" type="checkbox" /> Land cover (crops, forest, scrub)</label>
       </div>
       <p class="muted small">Topo, at the top, is IGN's topographic map with tracks, springs, wells and ruins. Tap a plot, then "Details", for its buildings, land use, flood and fire checks.</p>
     </section>

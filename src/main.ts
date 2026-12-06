@@ -134,11 +134,18 @@ function setLayers(next: LayerState) {
   applyLayers(map, layers);
   map.setPaintProperty('parcels-line', 'line-color', LINE_COLORS[layers.base]);
   map.setPaintProperty('catastro-wms', 'raster-opacity', layers.base === 'street' ? 0.7 : 0.9);
+  const vis = layers.plots ? 'visible' : 'none';
+  for (const id of ['catastro-wms', 'parcels-line', 'parcels-label']) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  }
+  applySelection();
 }
 
 function applySelection() {
   map.setPaintProperty('parcels-fill', 'fill-color', ['case', selectedExpr(), SEL_COLOR, '#000000']);
   map.setPaintProperty('parcels-fill', 'fill-opacity', ['case', selectedExpr(), 0.55, 0.01]);
+  // With plot outlines off, only selected plots stay visible (and tappable).
+  map.setFilter('parcels-fill', layers.plots ? null : selectedExpr());
   map.setFilter('parcels-selected', selectedExpr());
   const total = [...selected.values()].reduce((a, b) => a + b, 0);
   $('#count').textContent = selected.size ? `${selected.size} selected${total ? ` · ${fmtArea(total)}` : ''}` : '';
@@ -229,14 +236,13 @@ map.on('load', () => {
   });
 
   setLayers(layers);
-  applySelection();
   // Start with the credits folded behind the (i) button; they take half the screen width otherwise.
   document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
 
   const parcels = new ParcelLayer(map, 'parcels', updateStatus);
   parcels.update();
 
-  initLayersPanel(() => layers, setLayers);
+  initLayersPanel(map, () => layers, setLayers);
   initOfflinePanel(map, {
     areasSource: () => map.getSource('areas') as GeoJSONSource,
     onAreasChanged: () => parcels.reset(),
@@ -288,8 +294,14 @@ map.on('mouseleave', 'parcels-fill', () => (map.getCanvas().style.cursor = ''));
 function keepInView(point: LonLat, sheetId: string) {
   const sheet = document.getElementById(sheetId)!.getBoundingClientRect();
   const canvas = map.getCanvas().getBoundingClientRect();
-  const visibleMiddle = (sheet.top - canvas.top) / 2;
   const px = map.project(point);
+  if (sheet.width < canvas.width * 0.9) {
+    // Wide screen: the panel is a card on the left. Keep the point to its right.
+    if (px.x > sheet.right - canvas.left + 40) return;
+    map.easeTo({ center: point, offset: [(sheet.right - canvas.left) / 2, 0], duration: 400 });
+    return;
+  }
+  const visibleMiddle = (sheet.top - canvas.top) / 2;
   if (px.y > visibleMiddle * 0.4 && px.y < sheet.top - canvas.top - 40) return; // already in view
   map.easeTo({ center: point, offset: [0, visibleMiddle - canvas.height / 2], duration: 400 });
 }

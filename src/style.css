@@ -168,3 +168,35 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .info-section table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 4px; }
 .info-section th { text-align: left; color: var(--muted); font-weight: 500; padding: 2px 4px 2px 0; }
 .info-section td { padding: 3px 4px 3px 0; border-top: 1px solid var(--line); }
+
+/* Layers panel groups */
+.card.group { margin-bottom: 10px; }
+.card.group h3 { margin: 2px 0 8px !important; font-size: 14px !important; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.card.group > select {
+  display: block;
+  width: 100%;
+  max-width: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 8px;
+  font-size: 16px;
+  background: #fff;
+  color: var(--fg);
+}
+.card.group label.check { margin: 6px 0; }
+
+/* Wide screens (desktop, tablet landscape): panels and the bottom bar become
+   a fixed-width card in the bottom-left corner instead of spanning the window. */
+@media (min-width: 760px) {
+  .bar { right: auto; width: 440px; }
+  .sheet {
+    left: 10px;
+    right: auto;
+    bottom: calc(10px + var(--bottom));
+    width: 440px;
+    max-height: calc(100% - 130px - var(--top) - var(--bottom));
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+  .sheet-open .maplibregl-ctrl-bottom-left { bottom: calc(70px + var(--bottom)); left: 460px; }
+}

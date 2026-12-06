@@ -16,13 +16,15 @@ import {
   PNOA_TILE_URL,
   TOPO_TILE_URL,
 } from './config';
-import { onSheet } from './sheets';
+import { checkCoverage, knownCoverage } from './photos';
+import { isOpen, onSheet } from './sheets';
 
 export type Base = 'street' | 'sat' | 'topo';
 export type FloodLevel = '' | 'T10' | 'T100' | 'T500';
 
 export interface LayerState {
   base: Base;
+  plots: boolean; // Catastro plot outlines and numbers
   photo: string; // '' = latest PNOA, otherwise a pnoa-historico layer name
   flood: FloodLevel;
   contours: boolean;
@@ -32,6 +34,7 @@ export interface LayerState {
 
 export const DEFAULT_LAYERS: LayerState = {
   base: 'street',
+  plots: true,
   photo: '',
   flood: '',
   contours: false,
@@ -40,7 +43,7 @@ export const DEFAULT_LAYERS: LayerState = {
 };
 
 export const PHOTO_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Latest' },
+  { value: '', label: 'Latest photos' },
   ...Array.from({ length: 21 }, (_, i) => 2024 - i).map((y) => ({ value: `PNOA${y}`, label: String(y) })),
   { value: 'Nacional_1981-1986', label: '1981–86' },
   { value: 'Interministerial_1973-1986', label: '1973–86' },
@@ -49,9 +52,9 @@ export const PHOTO_OPTIONS: { value: string; label: string }[] = [
 
 export const FLOOD_OPTIONS: { value: FloodLevel; label: string }[] = [
   { value: '', label: 'Off' },
-  { value: 'T10', label: '10-year (frequent)' },
-  { value: 'T100', label: '100-year' },
-  { value: 'T500', label: '500-year (rare)' },
+  { value: 'T10', label: 'Frequent flood (every ~10 years)' },
+  { value: 'T100', label: 'Big flood (every ~100 years)' },
+  { value: 'T500', label: 'Extreme flood (every ~500 years)' },
 ];
 
 const photoLabel = (value: string) => PHOTO_OPTIONS.find((o) => o.value === value)?.label ?? value;
@@ -132,27 +135,77 @@ export function applyLayers(map: MlMap, s: LayerState) {
 }
 
 /** Wires up the Layers panel. `change` receives the new state. */
-export function initLayersPanel(get: () => LayerState, change: (s: LayerState) => void) {
+export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: LayerState) => void) {
   const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+  const plots = $<HTMLInputElement>('#layer-plots');
   const photo = $<HTMLSelectElement>('#layer-photo');
+  const photoStatus = $<HTMLElement>('#photo-status');
   const flood = $<HTMLSelectElement>('#layer-flood');
   const contours = $<HTMLInputElement>('#layer-contours');
   const landcover = $<HTMLInputElement>('#layer-landcover');
   const fires = $<HTMLInputElement>('#layer-fires');
 
-  photo.replaceChildren(...PHOTO_OPTIONS.map((o) => new Option(o.label, o.value)));
   flood.replaceChildren(...FLOOD_OPTIONS.map((o) => new Option(o.label, o.value)));
+
+  // Photo years: list only those with photos at the map centre.
+  const years = PHOTO_OPTIONS.filter((o) => o.value);
+  let coverage: Set<string> | null = null;
+  let checking: AbortController | null = null;
+
+  const fillPhotos = () => {
+    const current = get().photo;
+    const shown = PHOTO_OPTIONS.filter((o) => !o.value || !coverage || coverage.has(o.value) || o.value === current);
+    photo.replaceChildren(
+      ...shown.map((o) => new Option(coverage && o.value && !coverage.has(o.value) ? `${o.label} (no photos here)` : o.label, o.value)),
+    );
+    photo.value = current;
+  };
+
+  const checkHere = () => {
+    checking?.abort();
+    checking = null;
+    const { lng, lat } = map.getCenter();
+    coverage = knownCoverage(lng, lat);
+    if (coverage) {
+      photoStatus.textContent = `${coverage.size} of ${years.length} photo sets cover this area.`;
+    } else if (navigator.onLine && map.getZoom() >= 9) {
+      const ctrl = (checking = new AbortController());
+      photoStatus.textContent = 'Checking which years have photos here…';
+      checkCoverage(years.map((o) => o.value), lng, lat, ctrl.signal, (n) => {
+        if (!ctrl.signal.aborted) photoStatus.textContent = `Checking which years have photos here… ${n}/${years.length}`;
+      })
+        .then((has) => {
+          if (ctrl.signal.aborted) return;
+          coverage = has;
+          photoStatus.textContent = `${has.size} of ${years.length} photo sets cover this area.`;
+          fillPhotos();
+        })
+        .catch(() => {});
+    } else {
+      photoStatus.textContent = navigator.onLine ? 'Zoom in to see which years have photos here.' : '';
+    }
+    fillPhotos();
+  };
 
   const sync = () => {
     const s = get();
-    photo.value = s.photo;
+    plots.checked = s.plots;
     flood.value = s.flood;
     contours.checked = s.contours;
     landcover.checked = s.landcover;
     fires.checked = s.fires;
+    checkHere();
   };
-  onSheet('layers-sheet', (open) => open && sync());
+  onSheet('layers-sheet', (open) => {
+    if (open) sync();
+    else {
+      checking?.abort();
+      checking = null;
+    }
+  });
+  map.on('moveend', () => isOpen('layers-sheet') && checkHere());
 
+  plots.addEventListener('change', () => change({ ...get(), plots: plots.checked }));
   // Picking a photo year only makes sense on the satellite base.
   photo.addEventListener('change', () => change({ ...get(), photo: photo.value, base: 'sat' }));
   flood.addEventListener('change', () => change({ ...get(), flood: flood.value as FloodLevel }));

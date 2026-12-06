@@ -33,7 +33,11 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
   /** The part of the map above the panel, which is what gets downloaded. */
   function visibleBbox(): Bbox {
     const canvas = map.getCanvas().getBoundingClientRect();
-    const sheetTop = sheet.hidden ? canvas.bottom : sheet.getBoundingClientRect().top;
+    const rect = sheet.getBoundingClientRect();
+    // On a phone the panel spans the bottom; on a wide screen it's a card at
+    // the side, and the whole map counts.
+    const atBottom = !sheet.hidden && rect.width > canvas.width * 0.9;
+    const sheetTop = atBottom ? rect.top : canvas.bottom;
     const h = Math.max(50, Math.min(canvas.height, sheetTop - canvas.top));
     const pts = [map.unproject([0, 0]), map.unproject([canvas.width, h])];
     return [
