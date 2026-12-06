@@ -122,6 +122,14 @@ map.on('moveend', () => {
 });
 
 const SEL_COLOR = '#ff7a00';
+const ACTIVE_COLOR = '#1a5fd6';
+
+/** Highlights the plot whose details are open (null clears it). */
+function setActive(ref: string | null) {
+  const filter: ExpressionSpecification = ['==', ['get', 'ref'], ref ?? ''];
+  map.setFilter('parcels-active-fill', filter);
+  map.setFilter('parcels-active-line', filter);
+}
 const LINE_COLORS: Record<Base, string> = { street: '#b3261e', sat: '#ffe14d', topo: '#c2185b' };
 
 function selectedExpr(): ExpressionSpecification {
@@ -210,6 +218,21 @@ map.on('load', () => {
     filter: selectedExpr(),
     paint: { 'line-color': SEL_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 3.5] },
   });
+  // The plot whose details are open: blue, so it stands out from orange selections.
+  map.addLayer({
+    id: 'parcels-active-fill',
+    type: 'fill',
+    source: 'parcels',
+    filter: ['==', ['get', 'ref'], ''],
+    paint: { 'fill-color': ACTIVE_COLOR, 'fill-opacity': 0.3 },
+  });
+  map.addLayer({
+    id: 'parcels-active-line',
+    type: 'line',
+    source: 'parcels',
+    filter: ['==', ['get', 'ref'], ''],
+    paint: { 'line-color': ACTIVE_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 2.5, 19, 5] },
+  });
   // The fallback style has no fonts, and text layers need them.
   if (map.getStyle().glyphs) map.addLayer({
     id: 'parcels-label',
@@ -264,6 +287,7 @@ function toggleSelected(t: Tapped) {
 
 function showInfo(t: Tapped, refresh = false) {
   const run = ++infoRun;
+  setActive(t.ref);
   const body = $('#info-body');
   const selBtn = $<HTMLButtonElement>('#info-select');
   selBtn.textContent = selected.has(t.ref) ? 'Unselect' : 'Select';
@@ -278,14 +302,14 @@ map.on('click', 'parcels-fill', (e) => {
   if (!f) return;
   const { ref, area } = f.properties as { ref: string; area: number };
   tapped = { ref, area, point: [e.lngLat.lng, e.lngLat.lat] };
+  $('#info-text').textContent = `${ref} · ${fmtArea(area)}`;
+  $('#info-more').hidden = false;
   if (isOpen('info-sheet')) {
     // With details open, a tap shows another plot instead of selecting it.
     showInfo(tapped);
     return;
   }
   toggleSelected(tapped);
-  $('#info-text').textContent = `${ref} · ${fmtArea(area)}`;
-  $('#info-more').hidden = false;
 });
 map.on('mouseenter', 'parcels-fill', () => (map.getCanvas().style.cursor = 'pointer'));
 map.on('mouseleave', 'parcels-fill', () => (map.getCanvas().style.cursor = ''));
@@ -296,9 +320,17 @@ function keepInView(point: LonLat, sheetId: string) {
   const canvas = map.getCanvas().getBoundingClientRect();
   const px = map.project(point);
   if (sheet.width < canvas.width * 0.9) {
-    // Wide screen: the panel is a card on the left. Keep the point to its right.
-    if (px.x > sheet.right - canvas.left + 40) return;
-    map.easeTo({ center: point, offset: [(sheet.right - canvas.left) / 2, 0], duration: 400 });
+    // Wide screen: the panel is a card at the side. Keep the point beside it.
+    const left = sheet.left - canvas.left;
+    const right = sheet.right - canvas.left;
+    if (left > canvas.width / 2) {
+      // Panel on the right
+      if (px.x < left - 40) return;
+      map.easeTo({ center: point, offset: [-(canvas.width - left) / 2, 0], duration: 400 });
+    } else {
+      if (px.x > right + 40) return;
+      map.easeTo({ center: point, offset: [right / 2, 0], duration: 400 });
+    }
     return;
   }
   const visibleMiddle = (sheet.top - canvas.top) / 2;
@@ -319,7 +351,9 @@ $('#info-select').addEventListener('click', () => {
 });
 $('#info-refresh').addEventListener('click', () => tapped && showInfo(tapped, true));
 onSheet('info-sheet', (open) => {
-  if (!open) infoRun++;
+  if (open) return;
+  infoRun++;
+  setActive(null);
 });
 
 $('#clear').addEventListener('click', () => {

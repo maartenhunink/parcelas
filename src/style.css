@@ -198,5 +198,24 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
     border-radius: 16px;
     box-shadow: var(--shadow);
   }
-  .sheet-open .maplibregl-ctrl-bottom-left { bottom: calc(70px + var(--bottom)); left: 460px; }
+  /* Each panel has its own spot: Layers under its button, Details on the
+     right beside the zoom buttons, Offline bottom left in place of the bar. */
+  #layers-sheet {
+    top: calc(110px + var(--top));
+    bottom: auto;
+    width: 360px;
+    max-height: calc(100% - 200px - var(--top) - var(--bottom));
+  }
+  #info-sheet {
+    top: calc(10px + var(--top));
+    bottom: auto;
+    left: auto;
+    right: 66px;
+    width: 420px;
+    max-height: calc(100% - 20px - var(--top) - var(--bottom));
+  }
+  .sheet-open .bar { display: flex; }
+  .open-offline-sheet .bar { display: none; }
+  .sheet-open .maplibregl-ctrl-bottom-left { bottom: calc(70px + var(--bottom)); }
+  .open-offline-sheet .maplibregl-ctrl-bottom-left { left: 460px; }
 }
