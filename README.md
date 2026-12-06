@@ -17,6 +17,9 @@ A web app for phones that shows Spanish Catastro plots on a street map, satellit
 | Land cover | IDEE `wms-inspire/ocupacion-suelo` (SIOSE) | |
 | Burnt areas | EU EFFIS `modis.ba.poly.<year>` | 2016 onwards, fires of about 30 ha and up |
 | Buildings, crops | Catastro `Consulta_DNPRC` | Per cadastral reference |
+| Building footprints by age | Catastro INSPIRE WFS (`wfsBU.aspx`) | Construction year, condition (functional, declined, ruin), use. Loaded per zoom-16 tile like the plots |
+| Relief | IGN LiDAR surface model (`wmts-mapa-lidar.idee.es`) | About 2 m per pixel, so tiles stop at zoom 16 |
+| Planning categories (La Vera) | Junta de Extremadura WFS (`mapas.ideex.es/CICTEX/urbanismo`) | Shipped as `public/data/planning-vera.geojson` because the server's certificate chain is incomplete and it sends no CORS header. `scripts/fetch-planning.mjs` refreshes it; the deploy workflow runs it before every build and on the 1st of each month |
 | Land use, irrigation, slope | SIGPAC `servicioconsultassigpac/query/recinfoparc` | Rural references map directly: SIGPAC uses Catastro's municipality codes. Town plots fall back to `recinfobypoint` |
 
 All of these allow requests straight from the browser, so there's no server of our own.
@@ -58,7 +61,10 @@ The first time you tap the GPS button, the phone asks for location permission.
 - `src/main.ts` sets up the map, tapping, the details panel, GPS and the status chip.
 - `src/layers.ts` has the base maps, historic photos and overlays, and the Layers panel.
 - `src/info.ts` fetches and shows plot details (Catastro, SIGPAC, flood, fire), and saves them.
-- `src/sheets.ts` opens and closes the bottom panels.
+- `src/sheets.ts` opens and closes the panels.
+- `src/planning.ts` shows the La Vera planning categories and looks up the category at a point.
+- `src/buildings.ts` fetches and parses Catastro buildings.
+- `scripts/fetch-planning.mjs` downloads the planning categories into `public/data/`.
 - `src/parcels.ts` fetches plots from the WFS, parses the GML and keeps the plot layer in step with the view.
 - `src/offline.ts` downloads and deletes offline areas, and makes the size estimate.
 - `src/panel.ts` is the Offline panel UI.

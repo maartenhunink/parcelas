@@ -7,6 +7,7 @@
 import type { Position } from 'geojson';
 import { CATASTRO_DNPRC_URL, FIRE_LAYERS, FIRE_WMS, FLOOD_WMS, SIGPAC_URL } from './config';
 import { getInfo, putInfo, type ParcelFeature } from './db';
+import { PLANNING, type PlanningAnswer } from './planning';
 
 export type LonLat = [number, number];
 type Maybe<T> = T | { error: string };
@@ -296,7 +297,11 @@ function pending(v: unknown, what: string): Node | null {
   return null;
 }
 
-export function renderInfo(root: HTMLElement, info: PlotInfo, area: number, selected: boolean) {
+/**
+ * `planning`: undefined while loading, null if the planning file couldn't be
+ * read. It's worked out on the phone, so it isn't part of the saved details.
+ */
+export function renderInfo(root: HTMLElement, info: PlotInfo, area: number, selected: boolean, planning?: PlanningAnswer | null) {
   root.replaceChildren();
 
   // Header
@@ -329,6 +334,22 @@ export function renderInfo(root: HTMLElement, info: PlotInfo, area: number, sele
     }
   }
   root.append(section('Catastro', ...cNodes));
+
+  // Planning (La Vera)
+  const pNodes: Node[] = [];
+  if (planning === undefined) pNodes.push(el('p', 'Loading…', 'muted'));
+  else if (planning === null) pNodes.push(el('p', "Couldn't load the planning data.", 'muted warn'));
+  else if (!planning.covered) pNodes.push(el('p', 'Only La Vera (Extremadura) is included so far.', 'muted'));
+  else if (!planning.category || !PLANNING[planning.category]) pNodes.push(el('p', 'No planning category at this spot.', 'muted'));
+  else {
+    const c = PLANNING[planning.category];
+    const head = el('p', undefined, 'planning-cat');
+    const sw = el('span', undefined, 'swatch');
+    sw.style.background = c.color;
+    head.append(sw, el('strong', c.label));
+    pNodes.push(head, el('p', c.note), el('p', 'At the spot you tapped, from the Junta de Extremadura planning map. The town hall has the exact rules.', 'muted small'));
+  }
+  root.append(section('Planning', ...pNodes));
 
   // SIGPAC
   const s = info.sigpac;

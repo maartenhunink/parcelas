@@ -17,6 +17,8 @@ export interface OfflineArea {
   created: number;
   bytes: number;
   complete: boolean;
+  /** Catastro buildings saved with the area. */
+  buildings?: boolean;
   /** Extra layers saved with the area (see layers.ts). */
   extra?: { name: string; template: string; maxZoom: number; avgBytes: number }[];
 }

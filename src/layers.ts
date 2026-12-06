@@ -13,6 +13,7 @@ import {
   FLOOD_TILE_URL,
   HISTORIC_PHOTO_URL,
   LANDCOVER_TILE_URL,
+  LIDAR_TILE_URL,
   PNOA_TILE_URL,
   TOPO_TILE_URL,
 } from './config';
@@ -30,6 +31,9 @@ export interface LayerState {
   contours: boolean;
   landcover: boolean;
   fires: boolean;
+  relief: boolean; // LiDAR surface model
+  buildings: boolean; // Catastro buildings by age
+  planning: boolean; // planning categories (La Vera)
 }
 
 export const DEFAULT_LAYERS: LayerState = {
@@ -40,6 +44,9 @@ export const DEFAULT_LAYERS: LayerState = {
   contours: false,
   landcover: false,
   fires: false,
+  relief: false,
+  buildings: false,
+  planning: false,
 };
 
 export const PHOTO_OPTIONS: { value: string; label: string }[] = [
@@ -66,6 +73,10 @@ const photoUrl = (photo: string) => (photo ? HISTORIC_PHOTO_URL + photo : PNOA_T
 const TOPO_MAX_ZOOM = 17;
 const HISTORIC_MAX_ZOOM = 18;
 const OVERLAY_MAX_ZOOM = 16;
+// The LiDAR model is about 2 m per pixel: real detail stops at zoom 16 and the
+// server only enlarges pixels beyond that (blocky). The map enlarges zoom 16
+// smoothly itself instead.
+const RELIEF_MAX_ZOOM = 16;
 
 /** A set of tiles an offline download should save, given the current layers. */
 export interface TileSet {
@@ -85,6 +96,7 @@ export function activeTileSets(s: LayerState): TileSet[] {
   if (s.contours) sets.push({ name: 'Contour lines', template: CONTOUR_TILE_URL, maxZoom: OVERLAY_MAX_ZOOM, avgBytes: 5_000 });
   if (s.landcover) sets.push({ name: 'Land cover', template: LANDCOVER_TILE_URL, maxZoom: OVERLAY_MAX_ZOOM, avgBytes: 25_000 });
   if (s.fires) sets.push({ name: 'Burnt areas', template: FIRE_TILE_URL, maxZoom: OVERLAY_MAX_ZOOM, avgBytes: 1_000 });
+  if (s.relief) sets.push({ name: 'Relief (LiDAR)', template: LIDAR_TILE_URL, maxZoom: RELIEF_MAX_ZOOM, avgBytes: 120_000 });
   return sets;
 }
 
@@ -93,13 +105,14 @@ export function addLayers(map: MlMap, beforeId?: string) {
   map.addSource('topo', { type: 'raster', tiles: [TOPO_TILE_URL], tileSize: 256, maxzoom: TOPO_MAX_ZOOM, attribution: ATTRIBUTION_IGN });
   map.addLayer({ id: 'topo', type: 'raster', source: 'topo', layout: { visibility: 'none' } }, beforeId);
 
-  const overlay = (id: string, url: string, attribution: string, opacity: number, minzoom = 0) => {
-    map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: OVERLAY_MAX_ZOOM, attribution });
+  const overlay = (id: string, url: string, attribution: string, opacity: number, minzoom = 0, maxzoom = OVERLAY_MAX_ZOOM) => {
+    map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom, attribution });
     map.addLayer(
       { id, type: 'raster', source: id, minzoom, layout: { visibility: 'none' }, paint: { 'raster-opacity': opacity } },
       beforeId,
     );
   };
+  overlay('relief', LIDAR_TILE_URL, ATTRIBUTION_IGN, 0.9, 12, RELIEF_MAX_ZOOM);
   overlay('landcover', LANDCOVER_TILE_URL, ATTRIBUTION_SIOSE, 0.45, 10);
   overlay('flood', floodUrl('T100'), ATTRIBUTION_FLOOD, 0.7, 8);
   overlay('fires', FIRE_TILE_URL, ATTRIBUTION_EFFIS, 0.7, 6);
@@ -118,6 +131,7 @@ export function applyLayers(map: MlMap, s: LayerState) {
   vis('contours', s.contours);
   vis('landcover', s.landcover);
   vis('fires', s.fires);
+  vis('relief', s.relief);
 
   if (s.photo !== currentPhoto) {
     currentPhoto = s.photo;
@@ -144,6 +158,9 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
   const contours = $<HTMLInputElement>('#layer-contours');
   const landcover = $<HTMLInputElement>('#layer-landcover');
   const fires = $<HTMLInputElement>('#layer-fires');
+  const relief = $<HTMLInputElement>('#layer-relief');
+  const buildings = $<HTMLInputElement>('#layer-buildings');
+  const planning = $<HTMLInputElement>('#layer-planning');
 
   flood.replaceChildren(...FLOOD_OPTIONS.map((o) => new Option(o.label, o.value)));
 
@@ -194,6 +211,9 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
     contours.checked = s.contours;
     landcover.checked = s.landcover;
     fires.checked = s.fires;
+    relief.checked = s.relief;
+    buildings.checked = s.buildings;
+    planning.checked = s.planning;
     checkHere();
   };
   onSheet('layers-sheet', (open) => {
@@ -212,4 +232,7 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
   contours.addEventListener('change', () => change({ ...get(), contours: contours.checked }));
   landcover.addEventListener('change', () => change({ ...get(), landcover: landcover.checked }));
   fires.addEventListener('change', () => change({ ...get(), fires: fires.checked }));
+  relief.addEventListener('change', () => change({ ...get(), relief: relief.checked }));
+  buildings.addEventListener('change', () => change({ ...get(), buildings: buildings.checked }));
+  planning.addEventListener('change', () => change({ ...get(), planning: planning.checked }));
 }

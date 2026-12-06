@@ -63,7 +63,7 @@ self.addEventListener('fetch', (event) => {
   // Point queries ("what's here?") for plot details: the app stores the answers itself.
   if (/request=getfeatureinfo/i.test(url.search)) return;
 
-  const MAP_IMAGE_HOSTS = ['www.ign.es', 'servicios.idee.es', 'maps.effis.emergency.copernicus.eu'];
+  const MAP_IMAGE_HOSTS = ['www.ign.es', 'servicios.idee.es', 'maps.effis.emergency.copernicus.eu', 'wmts-mapa-lidar.idee.es'];
   if (MAP_IMAGE_HOSTS.includes(url.host) || (url.host === 'ovc.catastro.meh.es' && url.pathname.includes('ServidorWMS'))) {
     event.respondWith(cacheFirst(req, req, RUNTIME));
   }

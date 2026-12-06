@@ -7,6 +7,7 @@
 
 import { OFM_STYLE_URL, OFM_TILEJSON_URL, PARCEL_TILE_ZOOM, PNOA_TILE_URL } from './config';
 import { deleteArea, deleteParcelTile, getAreas, getParcelTile, hasParcelTile, putArea, type OfflineArea, type ParcelFeature } from './db';
+import { BUILDINGS_KEY_PREFIX, fetchBuildingTile } from './buildings';
 import { prefetchInfo } from './info';
 import type { TileSet } from './layers';
 import { fetchParcelTile } from './parcels';
@@ -29,6 +30,7 @@ const SHARED_STREET_MAX_ZOOM = 9;
 const AVG_SAT_TILE = 14_000;
 const AVG_STREET_TILE = 40_000;
 const AVG_PARCEL_TILE = 60_000;
+const AVG_BUILDING_TILE = 30_000;
 // Fonts, map symbols and low-zoom street tiles: about 6 MB, downloaded once.
 const BASE_BYTES = 6_000_000;
 let baseSaved = false;
@@ -51,7 +53,7 @@ export interface Estimate {
 
 const extraZooms = (set: TileSet, maxZoom: number) => Math.min(set.maxZoom, maxZoom);
 
-export function estimate(bbox: Bbox, maxZoom: number, extra: TileSet[] = []): Estimate {
+export function estimate(bbox: Bbox, maxZoom: number, extra: TileSet[] = [], buildings = false): Estimate {
   let satTiles = 0;
   for (let z = SAT_MIN_ZOOM; z <= maxZoom; z++) satTiles += countTiles(bbox, z);
   let streetTiles = 0;
@@ -67,7 +69,11 @@ export function estimate(bbox: Bbox, maxZoom: number, extra: TileSet[] = []): Es
     }
   }
   const bytes =
-    (baseSaved ? 0 : BASE_BYTES) + satTiles * AVG_SAT_TILE + streetTiles * AVG_STREET_TILE + parcelTiles * AVG_PARCEL_TILE + extraBytes;
+    (baseSaved ? 0 : BASE_BYTES) +
+    satTiles * AVG_SAT_TILE +
+    streetTiles * AVG_STREET_TILE +
+    parcelTiles * (AVG_PARCEL_TILE + (buildings ? AVG_BUILDING_TILE : 0)) +
+    extraBytes;
   return { satTiles, streetTiles, parcelTiles, extraTiles, bytes };
 }
 
@@ -196,6 +202,25 @@ export async function downloadArea(
     signal,
   );
 
+  // Buildings, if that layer was on.
+  if (area.buildings) {
+    progress.total += parcelTiles.length;
+    await runPool(
+      parcelTiles,
+      async (t) => {
+        try {
+          if (await hasParcelTile(BUILDINGS_KEY_PREFIX + tileKey(t))) return tick();
+          const tile = await fetchBuildingTile(t, signal);
+          tick(JSON.stringify(tile.features).length);
+        } catch (err) {
+          if (signal.aborted) throw err;
+          tick(0, true);
+        }
+      },
+      signal,
+    );
+  }
+
   // Plot details (Catastro buildings and crops, SIGPAC land use) for every plot in the area.
   const plots = new Map<string, ParcelFeature>();
   for (const t of parcelTiles) {
@@ -255,7 +280,10 @@ export async function removeArea(area: OfflineArea): Promise<void> {
   const others = (await getAreas()).filter((a) => a.id !== area.id);
   for (const t of tilesIn(area.bbox, PARCEL_TILE_ZOOM)) {
     const tb = tileBbox(t);
-    if (!others.some((a) => bboxIntersects(a.bbox, tb))) await deleteParcelTile(tileKey(t));
+    if (!others.some((a) => bboxIntersects(a.bbox, tb))) {
+      await deleteParcelTile(tileKey(t));
+      await deleteParcelTile(BUILDINGS_KEY_PREFIX + tileKey(t));
+    }
   }
 }
 

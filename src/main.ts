@@ -25,7 +25,9 @@ import {
 import { loadInfo, renderInfo, type LonLat, type PlotInfo } from './info';
 import { activeTileSets, addLayers, applyLayers, DEFAULT_LAYERS, initLayersPanel, type Base, type LayerState } from './layers';
 import { initOfflinePanel } from './panel';
-import { ParcelLayer } from './parcels';
+import { BUILDING_AGES, BUILDING_POOR_COLOR, BUILDING_UNKNOWN_COLOR, buildingsOptions } from './buildings';
+import { PLOTS, WfsTileLayer } from './parcels';
+import { addPlanningLayers, PLANNING, planningAt, showPlanning, type PlanningAnswer } from './planning';
 import { isOpen, onSheet, openSheet, toggleSheet } from './sheets';
 
 setWorkerUrl(workerUrl);
@@ -146,7 +148,33 @@ function setLayers(next: LayerState) {
   for (const id of ['catastro-wms', 'parcels-line', 'parcels-label']) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
   }
+  showPlanning(map, layers.planning);
+  for (const id of ['buildings-fill', 'buildings-line', 'buildings-poor', 'buildings-year']) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', layers.buildings ? 'visible' : 'none');
+  }
+  $('#buildings-legend').hidden = !layers.buildings;
+  buildingsLayer?.update();
   applySelection();
+}
+
+let buildingsLayer: WfsTileLayer | null = null;
+
+/** Fills the colour legends in the Layers panel from the same lists the map uses. */
+function fillLegends() {
+  const item = (color: string, text: string, cls = 'swatch') => {
+    const li = document.createElement('li');
+    const sw = document.createElement('span');
+    sw.className = cls;
+    sw.style.background = color;
+    li.append(sw, text);
+    return li;
+  };
+  $('#planning-legend').replaceChildren(...Object.values(PLANNING).map((c) => item(c.color, c.label)));
+  $('#buildings-legend').replaceChildren(
+    ...BUILDING_AGES.map((a) => item(a.color, a.label)),
+    item(BUILDING_UNKNOWN_COLOR, 'Year unknown'),
+    item('', 'Declined or ruin (red dashed outline)', 'swatch outline'),
+  );
 }
 
 function applySelection() {
@@ -174,6 +202,7 @@ map.on('load', () => {
   // Topo base and the overlays from the Layers panel sit between the base
   // maps and the plot layers.
   addLayers(map);
+  addPlanningLayers(map);
 
   map.addSource('catastro-wms', {
     type: 'raster',
@@ -189,6 +218,36 @@ map.on('load', () => {
     minzoom: 13,
     maxzoom: PARCEL_MIN_ZOOM,
     paint: { 'raster-opacity': 0.7 },
+  });
+
+  // Catastro buildings, coloured by construction year (switched on in Layers).
+  map.addSource('buildings', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: ATTRIBUTION_CATASTRO });
+  const ageColor: ExpressionSpecification = [
+    'case',
+    ['==', ['get', 'year'], 0],
+    BUILDING_UNKNOWN_COLOR,
+    ['step', ['get', 'year'], BUILDING_AGES[0].color, ...BUILDING_AGES.slice(0, -1).flatMap((a, i) => [a.until, BUILDING_AGES[i + 1].color])],
+  ];
+  const hidden = { visibility: 'none' as const };
+  map.addLayer({ id: 'buildings-fill', type: 'fill', source: 'buildings', minzoom: PARCEL_MIN_ZOOM, layout: hidden, paint: { 'fill-color': ageColor, 'fill-opacity': 0.9 } });
+  map.addLayer({ id: 'buildings-line', type: 'line', source: 'buildings', minzoom: PARCEL_MIN_ZOOM, layout: hidden, paint: { 'line-color': '#3e2723', 'line-width': 0.6 } });
+  map.addLayer({
+    id: 'buildings-poor',
+    type: 'line',
+    source: 'buildings',
+    minzoom: PARCEL_MIN_ZOOM,
+    filter: ['in', ['get', 'cond'], ['literal', ['declined', 'ruin']]],
+    layout: hidden,
+    paint: { 'line-color': BUILDING_POOR_COLOR, 'line-width': 2.5, 'line-dasharray': [2, 1] },
+  });
+  if (map.getStyle().glyphs) map.addLayer({
+    id: 'buildings-year',
+    type: 'symbol',
+    source: 'buildings',
+    minzoom: 18,
+    filter: ['>', ['get', 'year'], 0],
+    layout: { ...hidden, 'text-field': ['to-string', ['get', 'year']], 'text-size': 10, 'text-font': ['Noto Sans Bold'] },
+    paint: { 'text-color': '#fff', 'text-halo-color': '#3e2723', 'text-halo-width': 1.2 },
   });
 
   map.addSource('parcels', {
@@ -258,11 +317,16 @@ map.on('load', () => {
     paint: { 'line-color': '#1a73e8', 'line-width': 2, 'line-dasharray': [2, 1.5] },
   });
 
+  fillLegends();
+  buildingsLayer = new WfsTileLayer(map, 'buildings', buildingsOptions(() => layers.buildings), (st) => {
+    buildingsLoading = st.loading;
+    updateStatus();
+  });
   setLayers(layers);
   // Start with the credits folded behind the (i) button; they take half the screen width otherwise.
   document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
 
-  const parcels = new ParcelLayer(map, 'parcels', updateStatus);
+  const parcels = new WfsTileLayer(map, 'parcels', PLOTS, updateStatus);
   parcels.update();
 
   initLayersPanel(map, () => layers, setLayers);
@@ -270,6 +334,7 @@ map.on('load', () => {
     areasSource: () => map.getSource('areas') as GeoJSONSource,
     onAreasChanged: () => parcels.reset(),
     extraLayers: () => activeTileSets(layers),
+    withBuildings: () => layers.buildings,
   });
 });
 
@@ -291,9 +356,18 @@ function showInfo(t: Tapped, refresh = false) {
   const body = $('#info-body');
   const selBtn = $<HTMLButtonElement>('#info-select');
   selBtn.textContent = selected.has(t.ref) ? 'Unselect' : 'Select';
-  const draw = (info: PlotInfo) => run === infoRun && renderInfo(body, info, t.area, selected.has(t.ref));
+  let last: PlotInfo = { ref: t.ref, point: t.point };
+  let planning: PlanningAnswer | null | undefined;
+  const draw = (info: PlotInfo) => {
+    last = info;
+    if (run === infoRun) renderInfo(body, info, t.area, selected.has(t.ref), planning);
+  };
   // Clear the previous plot at once; the saved copy and network results follow.
-  draw({ ref: t.ref, point: t.point });
+  draw(last);
+  planningAt(t.point).then((a) => {
+    planning = a;
+    draw(last);
+  });
   loadInfo(t.ref, t.point, draw, refresh).catch((err) => console.warn('plot details failed', err));
 }
 
@@ -370,6 +444,7 @@ $('#layers-btn').addEventListener('click', () => toggleSheet('layers-sheet'));
 // ---------- status chip ----------
 
 let parcelStatus = { loading: 0, missing: 0 };
+let buildingsLoading = 0;
 function updateStatus(s = parcelStatus) {
   parcelStatus = s;
   const chip = $('#status');
@@ -377,6 +452,7 @@ function updateStatus(s = parcelStatus) {
   let text = '';
   if (!navigator.onLine && z >= PARCEL_MIN_ZOOM && s.missing) text = 'Offline · no plots saved here';
   else if (s.loading) text = 'Loading plots…';
+  else if (buildingsLoading && layers.buildings) text = 'Loading buildings…';
   else if (z >= 11 && z < PARCEL_MIN_ZOOM) text = 'Zoom in to see plots';
   else if (!navigator.onLine) text = 'Offline';
   chip.textContent = text;

@@ -65,3 +65,15 @@ export const ATTRIBUTION_EFFIS = '<a href="https://forest-fire.emergency.coperni
 export const CATASTRO_DNPRC_URL =
   'https://ovc.catastro.meh.es/OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/json/Consulta_DNPRC?RefCat=';
 export const SIGPAC_URL = 'https://sigpac-hubcloud.es/servicioconsultassigpac/query';
+
+// Catastro buildings (INSPIRE): footprint, construction year, condition, use.
+export const CATASTRO_BUILDINGS_WFS_URL = 'https://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx';
+
+// IGN LiDAR surface model, shaded: buildings, trees and terrace walls.
+export const LIDAR_TILE_URL =
+  'https://wmts-mapa-lidar.idee.es/lidar?layer=EL.GridCoverageDSM&style=default&tilematrixset=GoogleMapsCompatible' +
+  '&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/png&TileMatrix={z}&TileCol={x}&TileRow={y}';
+
+// Planning categories for La Vera, shipped with the app (scripts/fetch-planning.mjs).
+export const PLANNING_DATA_URL = './data/planning-vera.geojson';
+export const ATTRIBUTION_JUNTAEX = '<a href="https://www.juntaex.es/" target="_blank">Planeamiento © Junta de Extremadura</a>';

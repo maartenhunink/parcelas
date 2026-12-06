@@ -17,6 +17,8 @@ interface Hooks {
   onAreasChanged: () => void;
   /** Layers switched on right now; a download saves these too. */
   extraLayers: () => TileSet[];
+  /** Whether the buildings layer is on; a download then saves buildings too. */
+  withBuildings: () => boolean;
 }
 
 export function initOfflinePanel(map: MlMap, hooks: Hooks) {
@@ -51,10 +53,11 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
   function refreshEstimate() {
     if (controller) return;
     const extra = hooks.extraLayers();
-    const e = estimate(visibleBbox(), Number(detail.value), extra);
+    const e = estimate(visibleBbox(), Number(detail.value), extra, hooks.withBuildings());
     const total = e.satTiles + e.streetTiles + e.parcelTiles + e.extraTiles;
-    $('#extra-layers').textContent = extra.length
-      ? `Also saves: ${extra.map((x) => x.name).join(', ')}.`
+    const names = [...extra.map((x) => x.name), ...(hooks.withBuildings() ? ['Buildings'] : [])];
+    $('#extra-layers').textContent = names.length
+      ? `Also saves: ${names.join(', ')}.`
       : 'Switch on layers (flood zones, topo map…) before downloading to save them too.';
     const tooBig = total > MAX_TILES;
     const offline = !navigator.onLine;
@@ -102,7 +105,8 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
     title.textContent = a.name;
     const meta = document.createElement('small');
     const date = new Date(a.created).toLocaleDateString();
-    const layers = a.extra?.length ? ` · with ${a.extra.map((x) => x.name.toLowerCase()).join(', ')}` : '';
+    const saved = [...(a.extra ?? []).map((x) => x.name.toLowerCase()), ...(a.buildings ? ['buildings'] : [])];
+    const layers = saved.length ? ` · with ${saved.join(', ')}` : '';
     meta.textContent = `${formatBytes(a.bytes)} · ${date}${layers}${a.complete ? '' : ' · incomplete'}`;
     text.append(title, meta);
 
@@ -145,6 +149,7 @@ export function initOfflinePanel(map: MlMap, hooks: Hooks) {
       bytes: 0,
       complete: false,
       extra: hooks.extraLayers(),
+      buildings: hooks.withBuildings(),
     };
     controller = new AbortController();
     progressBox.hidden = false;

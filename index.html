@@ -47,6 +47,13 @@
       </div>
 
       <div class="card group">
+        <h3>Planning (La Vera)</h3>
+        <label class="check"><input id="layer-planning" type="checkbox" /> Show what kind of land it is</label>
+        <ul id="planning-legend" class="legend"></ul>
+        <p class="muted small">From the Junta de Extremadura's planning map. Only La Vera is included so far. The town hall has the exact rules for each kind.</p>
+      </div>
+
+      <div class="card group">
         <h3>Flood risk</h3>
         <select id="layer-flood" aria-label="Flood risk"></select>
         <p class="muted small">Blue is land under water in that flood; darker blue is deeper. Only rivers that have been studied are mapped.</p>
@@ -62,6 +69,9 @@
       <div class="card group">
         <h3>More</h3>
         <label class="check"><input id="layer-fires" type="checkbox" /> Burnt areas (fires since 2016)</label>
+        <label class="check"><input id="layer-relief" type="checkbox" /> Relief (LiDAR): terraces, walls, trees</label>
+        <label class="check"><input id="layer-buildings" type="checkbox" /> Buildings by age (Catastro)</label>
+        <ul id="buildings-legend" class="legend" hidden></ul>
         <label class="check"><input id="layer-contours" type="checkbox" /> Contour lines (height)</label>
         <label class="check"><input id="layer-landcover" type="checkbox" /> Land cover (crops, forest, scrub)</label>
       </div>
