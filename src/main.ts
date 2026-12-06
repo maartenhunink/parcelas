@@ -151,7 +151,7 @@ function setLayers(next: LayerState) {
 
 function applySelection() {
   map.setPaintProperty('parcels-fill', 'fill-color', ['case', selectedExpr(), SEL_COLOR, '#000000']);
-  map.setPaintProperty('parcels-fill', 'fill-opacity', ['case', selectedExpr(), 0.55, 0.01]);
+  map.setPaintProperty('parcels-fill', 'fill-opacity', ['case', selectedExpr(), 0.3, 0.01]);
   // With plot outlines off, only selected plots stay visible (and tappable).
   map.setFilter('parcels-fill', layers.plots ? null : selectedExpr());
   map.setFilter('parcels-selected', selectedExpr());
