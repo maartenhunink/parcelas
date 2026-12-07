@@ -18,7 +18,7 @@ import {
   TOPO_TILE_URL,
 } from './config';
 import { checkCoverage, knownCoverage } from './photos';
-import { isOpen, onSheet } from './sheets';
+import { isOpen, onSheet, openSheet, toggleSheet } from './sheets';
 
 export type Base = 'street' | 'sat' | 'topo';
 export type FloodLevel = '' | 'T10' | 'T100' | 'T500';
@@ -144,12 +144,15 @@ export function applyLayers(map: MlMap, s: LayerState) {
 
   document.querySelectorAll<HTMLButtonElement>('#basemap button').forEach((b) => {
     b.classList.toggle('on', b.dataset.base === s.base);
-    if (b.dataset.base === 'sat') b.textContent = s.photo ? photoLabel(s.photo) : 'Satellite';
   });
 }
 
-/** Wires up the Layers panel. `change` receives the new state. */
-export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: LayerState) => void) {
+/**
+ * Wires up the Layers panel and the photo year stepper under the base map
+ * switch. `change` receives the new state. Returns a function to call after
+ * every layer change, so the stepper follows it.
+ */
+export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: LayerState) => void): () => void {
   const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
   const plots = $<HTMLInputElement>('#layer-plots');
   const photo = $<HTMLSelectElement>('#layer-photo');
@@ -159,8 +162,13 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
   const landcover = $<HTMLInputElement>('#layer-landcover');
   const fires = $<HTMLInputElement>('#layer-fires');
   const relief = $<HTMLInputElement>('#layer-relief');
+  const topo = $<HTMLInputElement>('#layer-topo');
   const buildings = $<HTMLInputElement>('#layer-buildings');
   const planning = $<HTMLInputElement>('#layer-planning');
+  const step = $<HTMLElement>('#photo-step');
+  const stepLabel = $<HTMLElement>('#photo-year');
+  const older = $<HTMLButtonElement>('#photo-older');
+  const newer = $<HTMLButtonElement>('#photo-newer');
 
   flood.replaceChildren(...FLOOD_OPTIONS.map((o) => new Option(o.label, o.value)));
 
@@ -169,14 +177,40 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
   let coverage: Set<string> | null = null;
   let checking: AbortController | null = null;
 
+  // Latest first, then newest to oldest: the years with photos here, plus
+  // the one showing now.
+  const available = () => {
+    const current = get().photo;
+    return PHOTO_OPTIONS.filter((o) => !o.value || !coverage || coverage.has(o.value) || o.value === current);
+  };
+
   const fillPhotos = () => {
     const current = get().photo;
-    const shown = PHOTO_OPTIONS.filter((o) => !o.value || !coverage || coverage.has(o.value) || o.value === current);
     photo.replaceChildren(
-      ...shown.map((o) => new Option(coverage && o.value && !coverage.has(o.value) ? `${o.label} (no photos here)` : o.label, o.value)),
+      ...available().map((o) => new Option(coverage && o.value && !coverage.has(o.value) ? `${o.label} (no photos here)` : o.label, o.value)),
     );
     photo.value = current;
+    fillStepper();
   };
+
+  // The stepper: ‹ older · year · newer ›, only on the satellite base.
+  const fillStepper = () => {
+    const s = get();
+    step.hidden = s.base !== 'sat';
+    const list = available();
+    const i = list.findIndex((o) => o.value === s.photo);
+    stepLabel.textContent = photoLabel(s.photo);
+    older.disabled = i < 0 || i >= list.length - 1;
+    newer.disabled = i <= 0;
+  };
+  const stepBy = (d: number) => {
+    const list = available();
+    const next = list[list.findIndex((o) => o.value === get().photo) + d];
+    if (next) change({ ...get(), photo: next.value });
+  };
+  older.addEventListener('click', () => stepBy(1));
+  newer.addEventListener('click', () => stepBy(-1));
+  stepLabel.addEventListener('click', () => openSheet('layers-sheet'));
 
   const checkHere = () => {
     checking?.abort();
@@ -212,18 +246,21 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
     landcover.checked = s.landcover;
     fires.checked = s.fires;
     relief.checked = s.relief;
+    topo.checked = s.base === 'topo';
     buildings.checked = s.buildings;
     planning.checked = s.planning;
     checkHere();
   };
+  // Photo years are checked while the panel is open or the satellite base is on.
+  const wantsCoverage = () => isOpen('layers-sheet') || get().base === 'sat';
   onSheet('layers-sheet', (open) => {
     if (open) sync();
-    else {
+    else if (!wantsCoverage()) {
       checking?.abort();
       checking = null;
     }
   });
-  map.on('moveend', () => isOpen('layers-sheet') && checkHere());
+  map.on('moveend', () => wantsCoverage() && checkHere());
 
   plots.addEventListener('change', () => change({ ...get(), plots: plots.checked }));
   // Picking a photo year only makes sense on the satellite base.
@@ -233,6 +270,44 @@ export function initLayersPanel(map: MlMap, get: () => LayerState, change: (s: L
   landcover.addEventListener('change', () => change({ ...get(), landcover: landcover.checked }));
   fires.addEventListener('change', () => change({ ...get(), fires: fires.checked }));
   relief.addEventListener('change', () => change({ ...get(), relief: relief.checked }));
+  // The topo map is a base map, but rarely needed, so it lives here instead of
+  // in the Map / Satellite switch. Switching it off goes back to the street map.
+  topo.addEventListener('change', () => change({ ...get(), base: topo.checked ? 'topo' : 'street' }));
   buildings.addEventListener('change', () => change({ ...get(), buildings: buildings.checked }));
   planning.addEventListener('change', () => change({ ...get(), planning: planning.checked }));
+
+  let lastBase = get().base;
+  const update = () => {
+    const base = get().base;
+    if (base === 'sat' && lastBase !== 'sat' && !isOpen('layers-sheet')) checkHere();
+    lastBase = base;
+    topo.checked = base === 'topo';
+    fillStepper();
+  };
+  if (get().base === 'sat') checkHere();
+  fillStepper();
+  return update;
+}
+
+/** The Layers button, shown with the zoom and location buttons. */
+export class LayersControl {
+  private el?: HTMLElement;
+  onAdd() {
+    this.el = document.createElement('div');
+    this.el.className = 'maplibregl-ctrl maplibregl-ctrl-group';
+    const btn = document.createElement('button');
+    btn.id = 'layers-btn';
+    btn.type = 'button';
+    btn.title = 'Layers';
+    btn.setAttribute('aria-label', 'Layers');
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M12 3 2.5 8 12 13l9.5-5z"/><path d="m2.5 12 9.5 5 9.5-5"/><path d="m2.5 16 9.5 5 9.5-5"/></svg>';
+    btn.addEventListener('click', () => toggleSheet('layers-sheet'));
+    this.el.append(btn);
+    return this.el;
+  }
+  onRemove() {
+    this.el?.remove();
+  }
 }

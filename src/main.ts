@@ -23,12 +23,12 @@ import {
   PNOA_TILE_URL,
 } from './config';
 import { loadInfo, renderInfo, type LonLat, type PlotInfo } from './info';
-import { activeTileSets, addLayers, applyLayers, DEFAULT_LAYERS, initLayersPanel, type Base, type LayerState } from './layers';
+import { activeTileSets, addLayers, applyLayers, DEFAULT_LAYERS, initLayersPanel, LayersControl, type Base, type LayerState } from './layers';
 import { initOfflinePanel } from './panel';
 import { BUILDING_AGES, BUILDING_POOR_COLOR, BUILDING_UNKNOWN_COLOR, buildingsOptions } from './buildings';
 import { PLOTS, WfsTileLayer } from './parcels';
 import { addPlanningLayers, PLANNING, planningAt, showPlanning, type PlanningAnswer } from './planning';
-import { isOpen, onSheet, openSheet, toggleSheet } from './sheets';
+import { isOpen, onSheet, openSheet } from './sheets';
 
 setWorkerUrl(workerUrl);
 
@@ -108,6 +108,7 @@ map.on('error', (e) => {
   console.warn('map:', e.error?.message ?? e.error);
 });
 
+map.addControl(new LayersControl(), 'top-right');
 map.addControl(new NavigationControl({ visualizePitch: false }), 'top-right');
 const geolocate = new GeolocateControl({
   positionOptions: { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
@@ -155,8 +156,11 @@ function setLayers(next: LayerState) {
   $('#buildings-legend').hidden = !layers.buildings;
   buildingsLayer?.update();
   applySelection();
+  layersUi?.();
 }
 
+/** Keeps the photo year stepper in step with the layers (set once the panel is ready). */
+let layersUi: (() => void) | null = null;
 let buildingsLayer: WfsTileLayer | null = null;
 
 /** Fills the colour legends in the Layers panel from the same lists the map uses. */
@@ -329,7 +333,7 @@ map.on('load', () => {
   const parcels = new WfsTileLayer(map, 'parcels', PLOTS, updateStatus);
   parcels.update();
 
-  initLayersPanel(map, () => layers, setLayers);
+  layersUi = initLayersPanel(map, () => layers, setLayers);
   initOfflinePanel(map, {
     areasSource: () => map.getSource('areas') as GeoJSONSource,
     onAreasChanged: () => parcels.reset(),
@@ -374,10 +378,13 @@ function showInfo(t: Tapped, refresh = false) {
 map.on('click', 'parcels-fill', (e) => {
   const f = e.features?.[0];
   if (!f) return;
-  const { ref, area } = f.properties as { ref: string; area: number };
+  const { ref, area, label } = f.properties as { ref: string; area: number; label: string };
   tapped = { ref, area, point: [e.lngLat.lng, e.lngLat.lat] };
   $('#info-text').textContent = `${ref} · ${fmtArea(area)}`;
-  $('#info-more').hidden = false;
+  const btn = $('#details-btn');
+  btn.textContent = label ? `Details for plot ${label} ›` : 'Plot details ›';
+  btn.hidden = false;
+  document.body.classList.add('plot-tapped');
   if (isOpen('info-sheet')) {
     // With details open, a tap shows another plot instead of selecting it.
     showInfo(tapped);
@@ -412,12 +419,14 @@ function keepInView(point: LonLat, sheetId: string) {
   map.easeTo({ center: point, offset: [0, visibleMiddle - canvas.height / 2], duration: 400 });
 }
 
-$('#info').addEventListener('click', () => {
+const openDetails = () => {
   if (!tapped) return;
   openSheet('info-sheet');
   showInfo(tapped);
   keepInView(tapped.point, 'info-sheet');
-});
+};
+$('#info').addEventListener('click', openDetails);
+$('#details-btn').addEventListener('click', openDetails);
 $('#info-select').addEventListener('click', () => {
   if (!tapped) return;
   toggleSelected(tapped);
@@ -439,7 +448,6 @@ $('#clear').addEventListener('click', () => {
 document.querySelectorAll<HTMLButtonElement>('#basemap button').forEach((b) =>
   b.addEventListener('click', () => setLayers({ ...layers, base: b.dataset.base as Base })),
 );
-$('#layers-btn').addEventListener('click', () => toggleSheet('layers-sheet'));
 
 // ---------- status chip ----------
 

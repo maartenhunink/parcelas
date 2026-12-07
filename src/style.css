@@ -53,6 +53,12 @@ button.float { box-shadow: var(--shadow); border: 0; }
 }
 .seg button { border: 0; border-radius: 0; min-height: 40px; padding: 8px 12px; }
 .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+/* photo year stepper: ‹ 2022 › */
+.stepper button { font-size: 15px; }
+.stepper #photo-older, .stepper #photo-newer { font-size: 24px; line-height: 1; padding: 4px 14px 8px; }
+.stepper #photo-year { min-width: 116px; font-weight: 600; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+.stepper button:disabled { opacity: 0.3; }
+#layers-btn { display: flex; align-items: center; justify-content: center; color: var(--fg); }
 
 /* status chip */
 .chip {
@@ -88,7 +94,23 @@ button.float { box-shadow: var(--shadow); border: 0; }
 }
 .bar-text { flex: 1; min-width: 0; }
 #info { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-#info-more { color: var(--accent); font-weight: 600; }
+/* "Plot details" button, floating just above the bar after a plot is tapped */
+.details-pill {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  padding: 8px 18px;
+  min-height: 44px;
+  box-shadow: var(--shadow);
+}
+.open-info-sheet .details-pill { display: none; }
 #count { font-size: 13px; color: #c25e00; font-weight: 600; }
 #count:empty { display: none; }
 .sheet-open .bar { display: none; }
@@ -96,6 +118,9 @@ button.float { box-shadow: var(--shadow); border: 0; }
 /* MapLibre controls: bigger for fingers, clear of the notch and the bar */
 .maplibregl-ctrl-top-right { top: var(--top); }
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(70px + var(--bottom)); }
+/* Room for the "Plot details" button above the bar */
+.plot-tapped:not(.sheet-open) .maplibregl-ctrl-bottom-left,
+.plot-tapped:not(.sheet-open) .maplibregl-ctrl-bottom-right { bottom: calc(124px + var(--bottom)); }
 .sheet-open .maplibregl-ctrl-bottom-left, .sheet-open .maplibregl-ctrl-bottom-right { bottom: 0; }
 .maplibregl-ctrl-group button { width: 44px; height: 44px; min-height: 0; border-radius: 0; padding: 0; }
 .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line); }
@@ -217,6 +242,7 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
   .sheet-open .bar { display: flex; }
   .open-offline-sheet .bar { display: none; }
   .sheet-open .maplibregl-ctrl-bottom-left { bottom: calc(70px + var(--bottom)); }
+  .plot-tapped:not(.open-info-sheet):not(.open-offline-sheet) .maplibregl-ctrl-bottom-left { bottom: calc(124px + var(--bottom)); }
   .open-offline-sheet .maplibregl-ctrl-bottom-left { left: 460px; }
 }
 

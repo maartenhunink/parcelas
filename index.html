@@ -20,16 +20,20 @@
       <div class="seg" id="basemap">
         <button data-base="street" class="on">Map</button>
         <button data-base="sat">Satellite</button>
-        <button data-base="topo">Topo</button>
       </div>
-      <button id="layers-btn" class="float">Layers</button>
+      <div class="seg stepper" id="photo-step" hidden>
+        <button id="photo-older" aria-label="Older photos">‹</button>
+        <button id="photo-year" aria-label="Photo year, open Layers">Latest photos</button>
+        <button id="photo-newer" aria-label="Newer photos">›</button>
+      </div>
     </div>
 
     <div id="status" class="chip" hidden></div>
 
     <div class="bar">
+      <button id="details-btn" class="details-pill" hidden>Plot details ›</button>
       <div class="bar-text">
-        <div id="info"><span id="info-text">Tap a plot to select it</span> <span id="info-more" hidden>· Details ›</span></div>
+        <div id="info"><span id="info-text">Tap a plot to select it and see its details</span></div>
         <div id="count"></div>
       </div>
       <button id="clear" hidden>Clear</button>
@@ -68,6 +72,7 @@
 
       <div class="card group">
         <h3>More</h3>
+        <label class="check"><input id="layer-topo" type="checkbox" /> Topographic map (IGN): tracks, springs, wells, ruins</label>
         <label class="check"><input id="layer-fires" type="checkbox" /> Burnt areas (fires since 2016)</label>
         <label class="check"><input id="layer-relief" type="checkbox" /> Relief (LiDAR): terraces, walls, trees</label>
         <label class="check"><input id="layer-buildings" type="checkbox" /> Buildings by age (Catastro)</label>
@@ -75,7 +80,7 @@
         <label class="check"><input id="layer-contours" type="checkbox" /> Contour lines (height)</label>
         <label class="check"><input id="layer-landcover" type="checkbox" /> Land cover (crops, forest, scrub)</label>
       </div>
-      <p class="muted small">Topo, at the top, is IGN's topographic map with tracks, springs, wells and ruins. Tap a plot, then "Details", for its buildings, land use, flood and fire checks.</p>
+      <p class="muted small">The topographic map replaces the street map or satellite photos underneath. Tap a plot, then "Plot details", for its buildings, land use, flood and fire checks.</p>
     </section>
 
     <section id="info-sheet" class="sheet" data-side="right" hidden>
