@@ -28,7 +28,7 @@ import { initOfflinePanel } from './panel';
 import { BUILDING_AGES, BUILDING_POOR_COLOR, BUILDING_UNKNOWN_COLOR, buildingsOptions } from './buildings';
 import { PLOTS, WfsTileLayer } from './parcels';
 import { addPlanningLayers, PLANNING, planningAt, showPlanning, type PlanningAnswer } from './planning';
-import { isOpen, onSheet, openSheet } from './sheets';
+import { closeSheet, isOpen, onSheet, openSheet } from './sheets';
 
 setWorkerUrl(workerUrl);
 
@@ -443,6 +443,12 @@ $('#clear').addEventListener('click', () => {
   if (!confirm(`Clear all ${selected.size} selected plots?`)) return;
   selected.clear();
   applySelection();
+  // Back to the start: no plot in focus, so no "Details for plot" button.
+  tapped = null;
+  closeSheet('info-sheet');
+  $('#details-btn').hidden = true;
+  document.body.classList.remove('plot-tapped');
+  $('#info-text').textContent = 'Tap a plot to select it and see its details';
 });
 
 document.querySelectorAll<HTMLButtonElement>('#basemap button').forEach((b) =>

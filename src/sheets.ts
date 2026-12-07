@@ -8,7 +8,7 @@ type Listener = (open: boolean) => void;
 const listeners = new Map<string, Listener[]>();
 const open = new Set<string>();
 const wide = window.matchMedia('(min-width: 760px)');
-const roomy = window.matchMedia('(min-width: 1100px)');
+const roomy = window.matchMedia('(min-width: 1120px)');
 
 const sideOf = (id: string) => {
   const side = document.getElementById(id)!.dataset.side ?? '';

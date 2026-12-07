@@ -240,14 +240,14 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
     bottom: auto;
     left: auto;
     right: 66px;
-    width: 340px;
+    width: 420px;
     max-height: calc(100% - 90px - var(--top) - var(--bottom));
   }
   .open-info-sheet #layers-sheet { right: 496px; }
   /* Leave the "Plot details" button under the bar uncovered. */
   .plot-tapped:not(.open-info-sheet) #layers-sheet {
-    top: calc(134px + var(--top));
-    max-height: calc(100% - 144px - var(--top) - var(--bottom));
+    top: calc(138px + var(--top));
+    max-height: calc(100% - 148px - var(--top) - var(--bottom));
   }
   #offline-sheet { width: 420px; }
   #info-sheet {
@@ -262,13 +262,20 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
   /* Nothing sits along the bottom edge any more, so the scale and credits can drop down. */
   .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--bottom); }
   /* "Plot details" hangs right under the bar, where the Details panel opens. */
+  /* Desktop: a white card as wide as the bar, not a green button. */
   .details-pill {
     top: calc(100% + 10px);
     bottom: auto;
-    left: auto;
+    left: 0;
     right: 0;
     transform: none;
+    text-align: left;
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: 14px;
+    padding: 10px 14px;
   }
+  .details-pill:hover { background: #f3f3f5; }
   .open-offline-sheet .maplibregl-ctrl-bottom-left { left: 460px; }
 }
 
