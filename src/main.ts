@@ -25,6 +25,7 @@ import {
 import { loadInfo, renderInfo, type LonLat, type PlotInfo } from './info';
 import { activeTileSets, addLayers, applyLayers, DEFAULT_LAYERS, initLayersPanel, LayersControl, type Base, type LayerState } from './layers';
 import { initOfflinePanel } from './panel';
+import { initSearch, SearchControl } from './search';
 import { BUILDING_AGES, BUILDING_POOR_COLOR, BUILDING_UNKNOWN_COLOR, buildingsOptions } from './buildings';
 import { PLOTS, WfsTileLayer } from './parcels';
 import { addPlanningLayers, PLANNING, planningAt, showPlanning, type PlanningAnswer } from './planning';
@@ -108,6 +109,8 @@ map.on('error', (e) => {
   console.warn('map:', e.error?.message ?? e.error);
 });
 
+const search = initSearch(map);
+map.addControl(new SearchControl(() => search.toggle()), 'top-right');
 map.addControl(new LayersControl(), 'top-right');
 map.addControl(new NavigationControl({ visualizePitch: false }), 'top-right');
 const geolocate = new GeolocateControl({

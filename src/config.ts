@@ -77,3 +77,7 @@ export const LIDAR_TILE_URL =
 // Planning categories for La Vera, shipped with the app (scripts/fetch-planning.mjs).
 export const PLANNING_DATA_URL = './data/planning-vera.geojson';
 export const ATTRIBUTION_JUNTAEX = '<a href="https://www.juntaex.es/" target="_blank">Planeamiento © Junta de Extremadura</a>';
+
+// OpenStreetMap place search (Nominatim). Their rules: at most one request a
+// second and no search-as-you-type, so the app only searches on Enter.
+export const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
