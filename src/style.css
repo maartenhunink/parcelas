@@ -118,9 +118,11 @@ button.float { box-shadow: var(--shadow); border: 0; }
 /* MapLibre controls: bigger for fingers, clear of the notch and the bar */
 .maplibregl-ctrl-top-right { top: var(--top); }
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(70px + var(--bottom)); }
-/* Room for the "Plot details" button above the bar */
-.plot-tapped:not(.sheet-open) .maplibregl-ctrl-bottom-left,
-.plot-tapped:not(.sheet-open) .maplibregl-ctrl-bottom-right { bottom: calc(124px + var(--bottom)); }
+/* Phones: room for the "Plot details" button above the bar */
+@media (max-width: 759px) {
+  .plot-tapped:not(.sheet-open) .maplibregl-ctrl-bottom-left,
+  .plot-tapped:not(.sheet-open) .maplibregl-ctrl-bottom-right { bottom: calc(124px + var(--bottom)); }
+}
 .sheet-open .maplibregl-ctrl-bottom-left, .sheet-open .maplibregl-ctrl-bottom-right { bottom: 0; }
 .maplibregl-ctrl-group button { width: 44px; height: 44px; min-height: 0; border-radius: 0; padding: 0; }
 .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line); }
@@ -213,7 +215,15 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 /* Wide screens (desktop, tablet landscape): panels and the bottom bar become
    a fixed-width card in the bottom-left corner instead of spanning the window. */
 @media (min-width: 760px) {
-  .bar { right: auto; width: 440px; }
+  /* The plot bar sits top right, beside the zoom buttons, with the Details
+     panel opening right under it. */
+  .bar {
+    top: calc(10px + var(--top));
+    bottom: auto;
+    left: auto;
+    right: 66px;
+    width: 420px;
+  }
   .sheet {
     left: 10px;
     right: auto;
@@ -223,26 +233,42 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
     border-radius: 16px;
     box-shadow: var(--shadow);
   }
-  /* Each panel has its own spot: Layers under its button, Details on the
-     right beside the zoom buttons, Offline bottom left in place of the bar. */
+  /* Each panel has its own spot: Details and Layers under the plot bar
+     (side by side when both are open), Offline bottom left. */
   #layers-sheet {
-    top: calc(110px + var(--top));
+    top: calc(80px + var(--top));
     bottom: auto;
-    width: 360px;
-    max-height: calc(100% - 200px - var(--top) - var(--bottom));
+    left: auto;
+    right: 66px;
+    width: 340px;
+    max-height: calc(100% - 90px - var(--top) - var(--bottom));
   }
+  .open-info-sheet #layers-sheet { right: 496px; }
+  /* Leave the "Plot details" button under the bar uncovered. */
+  .plot-tapped:not(.open-info-sheet) #layers-sheet {
+    top: calc(134px + var(--top));
+    max-height: calc(100% - 144px - var(--top) - var(--bottom));
+  }
+  #offline-sheet { width: 420px; }
   #info-sheet {
-    top: calc(10px + var(--top));
+    top: calc(80px + var(--top));
     bottom: auto;
     left: auto;
     right: 66px;
     width: 420px;
-    max-height: calc(100% - 20px - var(--top) - var(--bottom));
+    max-height: calc(100% - 90px - var(--top) - var(--bottom));
   }
   .sheet-open .bar { display: flex; }
-  .open-offline-sheet .bar { display: none; }
-  .sheet-open .maplibregl-ctrl-bottom-left { bottom: calc(70px + var(--bottom)); }
-  .plot-tapped:not(.open-info-sheet):not(.open-offline-sheet) .maplibregl-ctrl-bottom-left { bottom: calc(124px + var(--bottom)); }
+  /* Nothing sits along the bottom edge any more, so the scale and credits can drop down. */
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--bottom); }
+  /* "Plot details" hangs right under the bar, where the Details panel opens. */
+  .details-pill {
+    top: calc(100% + 10px);
+    bottom: auto;
+    left: auto;
+    right: 0;
+    transform: none;
+  }
   .open-offline-sheet .maplibregl-ctrl-bottom-left { left: 460px; }
 }
 

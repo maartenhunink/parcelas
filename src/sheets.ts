@@ -1,11 +1,19 @@
 // Panels ("sheets"). On a phone they slide up from the bottom, one at a time.
 // On a wide screen each has its own spot (see style.css): panels on different
-// sides (data-side) can be open together.
+// sides (data-side) can be open together. "right" and "right-2" sit next to
+// each other on the right, which needs a really wide window; below that they
+// take turns.
 
 type Listener = (open: boolean) => void;
 const listeners = new Map<string, Listener[]>();
 const open = new Set<string>();
 const wide = window.matchMedia('(min-width: 760px)');
+const roomy = window.matchMedia('(min-width: 1100px)');
+
+const sideOf = (id: string) => {
+  const side = document.getElementById(id)!.dataset.side ?? '';
+  return roomy.matches ? side : side.split('-')[0];
+};
 
 export function onSheet(id: string, fn: Listener) {
   listeners.set(id, [...(listeners.get(id) ?? []), fn]);
@@ -24,9 +32,9 @@ function updateBody() {
 
 export function openSheet(id: string) {
   if (open.has(id)) return;
-  const side = document.getElementById(id)!.dataset.side;
+  const side = sideOf(id);
   for (const other of [...open]) {
-    if (!wide.matches || document.getElementById(other)!.dataset.side === side) closeSheet(other);
+    if (!wide.matches || sideOf(other) === side) closeSheet(other);
   }
   open.add(id);
   document.getElementById(id)!.hidden = false;
@@ -57,7 +65,14 @@ document.addEventListener('click', (e) => {
   if (btn) closeSheet(btn.closest('.sheet')?.id);
 });
 
-// Going from a wide window to a narrow one: keep only the last panel opened.
-wide.addEventListener('change', () => {
-  if (!wide.matches) for (const s of [...open].slice(0, -1)) closeSheet(s);
-});
+// Making the window narrower: keep only the last panel opened in each spot.
+function tidy() {
+  const kept = new Set<string>();
+  for (const s of [...open].reverse()) {
+    const side = wide.matches ? sideOf(s) : '';
+    if (kept.has(side)) closeSheet(s);
+    else kept.add(side);
+  }
+}
+wide.addEventListener('change', tidy);
+roomy.addEventListener('change', tidy);
