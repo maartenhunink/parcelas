@@ -26,6 +26,7 @@ import { loadInfo, renderInfo, type LonLat, type PlotInfo } from './info';
 import { activeTileSets, addLayers, applyLayers, DEFAULT_LAYERS, initLayersPanel, LayersControl, type Base, type LayerState } from './layers';
 import { initOfflinePanel } from './panel';
 import { initSearch, SearchControl } from './search';
+import { initHeading } from './heading';
 import { BUILDING_AGES, BUILDING_POOR_COLOR, BUILDING_UNKNOWN_COLOR, buildingsOptions } from './buildings';
 import { PLOTS, WfsTileLayer } from './parcels';
 import { addPlanningLayers, PLANNING, planningAt, showPlanning, type PlanningAnswer } from './planning';
@@ -120,6 +121,7 @@ const geolocate = new GeolocateControl({
   fitBoundsOptions: { maxZoom: 17 },
 });
 map.addControl(geolocate, 'top-right');
+initHeading(map, geolocate);
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
 
 map.on('moveend', () => {
